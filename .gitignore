@@ -1,0 +1,19 @@
+# Rust
+/target
+
+# Node and Vite
+/node_modules
+/.vite
+
+# Vite build output and dev server hot file
+/public/build
+/public/hot
+
+# Local environment
+.env
+/.cargo/config.local.toml
+
+# Editors and OS
+.idea/
+.DS_Store
+Thumbs.db

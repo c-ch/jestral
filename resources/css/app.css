@@ -1,0 +1,37 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@source not "../../src";
+@source not "../../storage";
+@source not "../../target";
+
+@utility link {
+  @apply decoration-current/50 underline-offset-2 hover:underline;
+}
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --animate-playback-bar: playback-bar 0.9s ease-in-out infinite alternate;
+
+  @keyframes playback-bar {
+    0% {
+      transform: scaleY(0.4);
+    }
+    20% {
+      transform: scaleY(0.65);
+    }
+    40% {
+      transform: scaleY(0.52);
+    }
+    60% {
+      transform: scaleY(0.75);
+    }
+    80% {
+      transform: scaleY(0.6);
+    }
+    100% {
+      transform: scaleY(0.68);
+    }
+  }
+}
