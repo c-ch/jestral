@@ -7,8 +7,8 @@
 
 <span
   class={cn(
-    "block size-4 [&>svg]:size-full",
-    "[&_rect]:origin-bottom [&_rect]:animate-playback-bar motion-reduce:[&_rect]:animate-none",
+    "block size-5 [&>svg]:size-full",
+    "[&_rect]:origin-bottom [&_rect]:animate-playback-bar [&_rect]:[transform-box:fill-box] motion-reduce:[&_rect]:animate-none",
     !playing && "[&_rect]:[animation-play-state:paused]",
     className,
   )}

@@ -46,7 +46,7 @@
       >
         <td class="px-2 py-3 text-neutral-500 tabular-nums">
           {#if current}
-            <PlaybackBars {playing} class="text-neutral-500/60" />
+            <PlaybackBars {playing} class="-m-0.5 text-neutral-500/60" />
           {:else}
             {recording.position ?? ""}
           {/if}

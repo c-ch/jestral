@@ -37,14 +37,14 @@
 {/snippet}
 
 <div class={cn("flex items-center", className)}>
-  {@render control("Shuffle", shuffleIcon, "size-5", () => player.toggleShuffle(), player.shuffle)}
+  {@render control("Shuffle", shuffleIcon, "size-3", () => player.toggleShuffle(), player.shuffle)}
   {@render control("Previous", previousIcon, "size-5", () => player.previous())}
   {@render control(
     player.paused ? "Play" : "Pause",
     player.paused ? playIcon : pauseIcon,
-    "size-7",
+    "size-5",
     () => (player.paused ? player.play() : player.pause()),
   )}
   {@render control("Next", nextIcon, "size-5", () => player.next())}
-  {@render control("Repeat", repeatIcon, "size-5", () => player.toggleRepeat(), player.repeat)}
+  {@render control("Repeat", repeatIcon, "size-3", () => player.toggleRepeat(), player.repeat)}
 </div>
