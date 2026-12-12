@@ -43,7 +43,7 @@
     player.paused ? "Play" : "Pause",
     player.paused ? playIcon : pauseIcon,
     "size-5",
-    () => (player.paused ? player.play() : player.pause()),
+    () => player.togglePlay(),
   )}
   {@render control("Next", nextIcon, "size-5", () => player.next())}
   {@render control("Repeat", repeatIcon, "size-3", () => player.toggleRepeat(), player.repeat)}

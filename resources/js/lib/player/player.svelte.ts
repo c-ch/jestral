@@ -328,6 +328,11 @@ export class Player {
     if (this.#loaded) this.#host.pause();
   }
 
+  togglePlay() {
+    if (this.#paused) this.play();
+    else this.pause();
+  }
+
   next() {
     if (this.#disposed || !this.current) return;
     this.#skipDirection = 1;

@@ -13,17 +13,13 @@
 
   const meta = $derived([release.genres[0], release.date?.slice(0, 4)].filter(Boolean).join(" · "));
 
-  function play(recording: Recording) {
-    if (recording.id === player.current?.recording.id) {
-      if (player.paused) player.play();
-      else player.pause();
-      return;
-    }
-    player.playRecordings(
-      recordings.map((recording) => ({ recording, release })),
-      recordings.indexOf(recording),
-    );
-  }
+  const play = (recording: Recording) =>
+    recording.id === player.current?.recording.id
+      ? player.togglePlay()
+      : player.playRecordings(
+          recordings.map((recording) => ({ recording, release })),
+          recordings.indexOf(recording),
+        );
 
   const onMedium = $derived(
     Map.groupBy(recordings, (recording: Recording) => recording.medium_position),
