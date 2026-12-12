@@ -137,7 +137,8 @@ fn read_tag(file: &mut File, path: &Path) -> anyhow::Result<(Tag, Option<NonZero
 }
 
 pub fn cover(path: &Path) -> anyhow::Result<Option<Picture>> {
-    let file = lofty::read_from_path(path)
+    let file = Probe::open(path)
+        .and_then(|probe| probe.options(ParseOptions::new().read_properties(false)).read())
         .with_context(|| format!("failed to read {}", path.display()))?;
     let pictures = || file.tags().iter().flat_map(|tag| tag.pictures());
 
