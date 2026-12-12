@@ -1,5 +1,7 @@
 <script lang="ts">
   import { creditOf, recordingTitle, type Recording } from "@/lib/library";
+  import pauseIcon from "@/assets/pause.svg?raw";
+  import playIcon from "@/assets/play.svg?raw";
   import PlaybackBars from "@/components/player/PlaybackBars.svelte";
   import CreditLinks from "@/components/release/CreditLinks.svelte";
   import { cn } from "@/lib/cva.config";
@@ -34,32 +36,43 @@
   <tbody>
     {#each recordings as recording (recording.id)}
       {@const current = recording.id === currentId}
+      {@const pausable = current && playing}
       {@const artist = creditOf(recording.credits, "artist")}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
       <tr
         class={cn(
-          "border-t border-neutral-200 hover:bg-neutral-50",
+          "group border-t border-neutral-200 hover:bg-neutral-50",
           current && "bg-neutral-100 hover:bg-neutral-100",
         )}
         aria-current={current ? "true" : undefined}
         onclick={onRowClick}
       >
         <td class="px-2 py-3 text-neutral-500 tabular-nums">
-          {#if current}
-            <PlaybackBars {playing} class="-m-0.5 text-neutral-500/60" />
-          {:else}
-            {recording.position ?? ""}
-          {/if}
-        </td>
-        <td class="truncate px-2 py-3 text-neutral-900">
           <button
             type="button"
-            class="w-full truncate text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900"
+            class="group/play block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900"
+            aria-label="{pausable ? 'Pause' : 'Play'} {recordingTitle(recording)}"
             onclick={() => onplay?.(recording)}
           >
-            <span class="sr-only">Play </span>{recordingTitle(recording)}
+            {#if current}
+              <PlaybackBars
+                {playing}
+                class="-m-0.5 text-neutral-500/60 group-hover:hidden group-focus-visible/play:hidden"
+              />
+            {:else}
+              <span class="group-hover:hidden group-focus-visible/play:hidden">
+                {recording.position ?? ""}
+              </span>
+            {/if}
+            <span
+              class="-m-0.5 hidden size-5 text-neutral-500/60 group-hover:block group-focus-visible/play:block [&>svg]:size-full"
+              aria-hidden="true"
+            >
+              {@html pausable ? pauseIcon : playIcon}
+            </span>
           </button>
         </td>
+        <td class="truncate px-2 py-3 text-neutral-900">{recordingTitle(recording)}</td>
         <td class="truncate px-2 py-3 text-neutral-500">
           <CreditLinks credit={artist} />
         </td>
