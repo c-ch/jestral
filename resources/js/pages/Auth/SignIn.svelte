@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Form } from "@inertiajs/svelte";
+  import { Form, page } from "@inertiajs/svelte";
   import Button from "@/components/ui/Button.svelte";
   import Input from "@/components/ui/Input.svelte";
 </script>
@@ -26,7 +26,7 @@
         <Input name="password" type="password" autocomplete="current-password" required />
       </label>
       <p class="-my-1 h-3 text-[11px] leading-3 text-red-600 first-letter:uppercase">
-        {errors.username ?? ""}
+        {errors.username ?? page.props.status ?? ""}
       </p>
       <Button type="submit" disabled={processing}>Sign in</Button>
     {/snippet}

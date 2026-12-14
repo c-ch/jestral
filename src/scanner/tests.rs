@@ -6,8 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use laravel::Application;
-use laravel::db::sqlx::AssertSqlSafe;
-use laravel::db::{self, Condition, Json};
+use laravel::db::{self, AssertSqlSafe, Condition, Json};
 use laravel::model::Relation;
 use laravel::str::Uuid;
 use laravel::time::{SignedDuration, Timestamp};

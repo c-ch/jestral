@@ -76,3 +76,39 @@ async fn users_sign_out(app: Application) -> laravel::Result<()> {
 
     Ok(())
 }
+
+#[laravel::test]
+async fn an_expired_inertia_form_redirects_back_with_a_notice(
+    app: Application,
+) -> laravel::Result<()> {
+    let response = app
+        .post("/sign-in")
+        .from("/sign-in")
+        .header("sec-fetch-site", "cross-site")
+        .header("x-inertia", "true")
+        .form([("username", "ada"), ("password", "password")])
+        .await;
+
+    response.assert_status(303).assert_redirect_to("/sign-in");
+    app.get("/sign-in")
+        .with_cookies_from(&response)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Auth/SignIn")
+        .equals("status", "The page expired. Please try again.");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_non_inertia_csrf_mismatch_is_forbidden(app: Application) -> laravel::Result<()> {
+    app.post("/sign-in")
+        .header("sec-fetch-site", "cross-site")
+        .form([("username", "ada"), ("password", "password")])
+        .await
+        .assert_forbidden()
+        .assert_header("x-csrf-error", "token-mismatch");
+
+    Ok(())
+}

@@ -21,7 +21,7 @@ image = { version = "0.25.10", default-features = false, features = [
   "tiff",
   "webp",
 ] }
-laravel-rust = { version = "0.2", features = ["database-sqlite"] }
+laravel-rust = { version = "0.3", features = ["database-sqlite"] }
 lofty = { git = "https://github.com/Serial-ATA/lofty-rs", branch = "main" }
 mimalloc = "0.1"
 serde = { version = "1", features = ["derive"] }

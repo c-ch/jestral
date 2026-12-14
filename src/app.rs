@@ -1,4 +1,6 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::Redirect;
+use laravel::http::middleware::TokenMismatch;
 use laravel::{Application, inertia, model};
 
 use crate::config::music::Music;
@@ -29,6 +31,19 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
+            });
+        })
+        .with_errors(|errors, _| {
+            errors.render(|_: &TokenMismatch, request, _| {
+                if request.header("X-Inertia").is_some() {
+                    return Some(
+                        Redirect::back()
+                            .status(303)
+                            .with("status", "The page expired. Please try again."),
+                    );
+                }
+
+                None
             });
         })
 }

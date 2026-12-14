@@ -4,6 +4,7 @@ declare module "@inertiajs/core" {
   export interface InertiaConfig {
     sharedPageProps: {
       user: User | null;
+      status: string | null;
     };
   }
 }

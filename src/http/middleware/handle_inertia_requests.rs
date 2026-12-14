@@ -8,7 +8,8 @@ pub struct HandleInertiaRequests;
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
-        Ok(props! { user => user })
+        let status = request.session()?.get::<String>("status");
+        Ok(props! { user, status })
     }
 
     fn error_page(&self) -> Option<&str> {
