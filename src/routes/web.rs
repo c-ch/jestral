@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 
 use crate::http::handlers::{
-    artists, listens, password, recordings, releases, scans, sessions, users,
+    artists, listens, password, recordings, releases, scans, search, sessions, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -19,6 +19,7 @@ pub fn routes(route: &mut Router) {
 
         resource!(artists::{show});
         resource!(releases::{index, show});
+        resource!(search::{index});
         // Versioned by the release's cover version in the URL.
         resource!(releases::cover)
             .single()

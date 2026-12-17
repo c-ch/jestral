@@ -101,6 +101,14 @@ export type Paginator<T> = {
   links: Array<PaginationLink>;
 };
 
+export type SimplePaginator<T> = {
+  data: Array<T>;
+  current_page: number;
+  per_page: number;
+  prev_page_url: string | null;
+  next_page_url: string | null;
+};
+
 export const releaseCoverUrl = ({ id, cover_version }: Release) =>
   `/releases/${id}/cover?v=${cover_version}`;
 

@@ -11,7 +11,7 @@
   const artist = $derived(creditOf(recording.credits, "artist"));
 </script>
 
-<div class={cn("flex h-14 min-w-0 shrink-0 items-center gap-2", className)}>
+<div class={cn("flex min-w-0 items-center gap-3", className)}>
   <ReleaseCover {release} loading="lazy" class="size-10 shrink-0" />
   <div class="flex min-w-0 flex-col items-start text-xs">
     <a

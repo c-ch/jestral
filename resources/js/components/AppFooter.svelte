@@ -21,14 +21,14 @@
 <footer
   class="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] gap-3 border-t border-neutral-200 px-4 [--queue-width:--spacing(96)]"
 >
-  <div class="flex max-w-[calc(var(--queue-width)-2rem)] min-w-0 items-center gap-2">
+  <div class="flex max-w-[calc(var(--queue-width)-2rem)] min-w-0 items-center gap-3">
     {#if player.current}
       {@const { recording, release } = player.current}
       {@const artist = creditOf(recording.credits, "artist")}
       <button
         type="button"
         popovertarget="play-queue"
-        class="group relative shrink-0 rounded-md outline-hidden"
+        class="group relative shrink-0 outline-hidden"
         aria-label="Play queue"
       >
         <ReleaseCover {release} class="size-10" />

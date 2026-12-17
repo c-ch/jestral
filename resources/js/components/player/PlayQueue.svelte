@@ -2,20 +2,16 @@
   import { X } from "@lucide/svelte";
   import QueuedRecording from "@/components/player/QueuedRecording.svelte";
   import Button from "@/components/ui/Button.svelte";
-  import { cn } from "@/lib/cva.config";
   import { recordingTitle } from "@/lib/library";
   import { player } from "@/lib/player.svelte";
 
-  let { id, class: className }: { id: string; class?: string } = $props();
+  let { id }: { id: string } = $props();
 </script>
 
 <div
   {id}
   popover="auto"
-  class={cn(
-    "inset-auto bottom-14 left-0 m-0 h-160 w-(--queue-width) flex-col rounded-tr-md border-t border-r border-neutral-200 bg-white shadow-[0_0_16px_rgb(0_0_0/0.2)] [clip-path:inset(-2rem_-2rem_0_0)] open:flex",
-    className,
-  )}
+  class="inset-auto bottom-14 left-0 m-0 h-160 w-(--queue-width) flex-col rounded-tr-md border-t border-r border-neutral-200 bg-white shadow-[0_0_16px_rgb(0_0_0/0.2)] [clip-path:inset(-2rem_-2rem_0_0)] open:flex"
 >
   <header
     class="flex h-10 shrink-0 items-center justify-between border-b border-neutral-200 pr-2 pl-4"
@@ -32,10 +28,12 @@
       <X />
     </Button>
   </header>
-  <div class="flex flex-1 flex-col-reverse overflow-y-auto">
+  <div
+    class="flex flex-1 flex-col-reverse divide-y divide-y-reverse divide-neutral-200 overflow-y-auto"
+  >
     {#each player.upNext as entry (entry.key)}
-      <div class="group flex items-center pr-2 hover:bg-neutral-50">
-        <QueuedRecording recording={entry.recording} release={entry.release} class="flex-1 pl-4" />
+      <div class="group flex items-center py-2 pr-2 pl-4 hover:bg-neutral-50">
+        <QueuedRecording recording={entry.recording} release={entry.release} class="flex-1" />
         <Button
           variant="ghost"
           size="icon-xs"

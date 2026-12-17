@@ -1,10 +1,11 @@
 use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::search::Searchable;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 use crate::models::{Credit, Release};
 
-#[model(route_key = "uuid")]
+#[model(route_key = "uuid", searchable)]
 pub struct Recording {
     #[serde(skip)]
     pub id: i64,
@@ -23,6 +24,7 @@ pub struct Recording {
     pub release_id: i64,
     pub medium_position: i64,
     pub position: Option<i64>,
+    #[search(text, sortable)]
     pub title: Option<String>,
     pub musicbrainz_track_id: Option<String>,
     pub musicbrainz_recording_id: Option<String>,
@@ -32,6 +34,8 @@ pub struct Recording {
     #[has_many]
     pub credits: HasMany<Credit>,
 }
+
+impl Searchable for Recording {}
 
 #[factory(Recording)]
 pub struct RecordingFactory;

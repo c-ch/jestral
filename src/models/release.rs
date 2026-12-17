@@ -1,6 +1,7 @@
 use laravel::db::Json;
 use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
+use laravel::search::Searchable;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -8,12 +9,13 @@ use strum::EnumString;
 
 use crate::models::{Credit, Recording};
 
-#[model(route_key = "uuid")]
+#[model(route_key = "uuid", searchable)]
 pub struct Release {
     #[serde(skip)]
     pub id: i64,
     #[serde(rename = "id")]
     pub uuid: Uuid,
+    #[search(text, sortable)]
     pub title: Option<String>,
     #[column("type")]
     #[serde(rename = "type")]
@@ -37,6 +39,8 @@ pub struct Release {
     #[has_many]
     pub credits: HasMany<Credit>,
 }
+
+impl Searchable for Release {}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReleaseLabel {

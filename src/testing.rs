@@ -16,6 +16,7 @@ pub fn configure() -> ApplicationBuilder {
             ("INERTIA_SSR", "false"),
             ("MUSIC_DIR", concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/audio")),
             ("QUEUE_CONNECTION", "sync"),
+            ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
         ])
         .refresh_database()

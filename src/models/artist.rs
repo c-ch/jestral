@@ -3,24 +3,28 @@ use std::cmp::Reverse;
 use laravel::db::{self, col};
 use laravel::model::{BelongsToMany, model};
 use laravel::prelude::*;
+use laravel::search::Searchable;
 use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::models::{Credit, CreditArtist, Recording, Release, ReleaseType, Role};
 use crate::uuid;
 
-#[model(route_key = "uuid")]
+#[model(route_key = "uuid", searchable)]
 pub struct Artist {
     #[serde(skip)]
     pub id: i64,
     #[serde(rename = "id")]
     pub uuid: Uuid,
+    #[search(text, sortable)]
     pub name: String,
     pub musicbrainz_id: Option<String>,
 
     #[belongs_to_many]
     pub credits: BelongsToMany<Credit, CreditArtist>,
 }
+
+impl Searchable for Artist {}
 
 #[derive(Serialize)]
 pub struct Discography {
