@@ -2,6 +2,7 @@
   import { HttpCancelledError } from "@inertiajs/core";
   import { useHttp } from "@inertiajs/svelte";
   import { Search, X } from "@lucide/svelte";
+  import { Debouncer } from "@tanstack/pacer";
   import { onDestroy } from "svelte";
   import ArtistCard from "@/components/artist/ArtistCard.svelte";
   import ReleaseCard from "@/components/release/ReleaseCard.svelte";
@@ -47,14 +48,21 @@
     }
   }
 
+  const debouncedLoad = new Debouncer(load, { wait: 150 });
+
+  function cancel() {
+    debouncedLoad.cancel();
+    request.cancel();
+  }
+
   function search() {
     const trimmed = query.trim();
     if (!trimmed) {
-      request.cancel();
+      cancel();
       results = null;
       return;
     }
-    void load(`/search?${new URLSearchParams({ q: trimmed })}`);
+    debouncedLoad.maybeExecute(`/search?${new URLSearchParams({ q: trimmed })}`);
   }
 
   function reset() {
@@ -73,7 +81,7 @@
     );
   }
 
-  onDestroy(() => request.cancel());
+  onDestroy(cancel);
 </script>
 
 <Dialog
