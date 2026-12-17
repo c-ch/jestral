@@ -28,9 +28,9 @@ pub struct Release {
     pub musicbrainz_id: Option<String>,
     pub musicbrainz_release_group_id: Option<String>,
     pub added_at: Timestamp,
+    /// Microsecond timestamp of the last save.
     #[default]
-    #[serde(skip)]
-    pub saved_at_us: i64,
+    pub cover_version: i64,
 
     #[has_many]
     pub recordings: HasMany<Recording>,
@@ -64,10 +64,6 @@ pub enum ReleaseType {
 }
 
 impl Release {
-    pub const fn cover_version(&self) -> i64 {
-        self.saved_at_us
-    }
-
     /// Its recordings with their credits, in the order of the tracklist.
     pub async fn tracklist(&self) -> laravel::Result<Vec<Recording>> {
         let mut recordings = Recording::query()

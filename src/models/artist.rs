@@ -23,25 +23,12 @@ pub struct Artist {
 }
 
 #[derive(Serialize)]
-pub struct Discography<T = Release> {
-    pub albums: Vec<T>,
-    pub eps: Vec<T>,
-    pub singles: Vec<T>,
-    pub other: Vec<T>,
-    pub appears_on: Vec<T>,
-}
-
-impl<T> Discography<T> {
-    pub fn map<U>(self, mut f: impl FnMut(T) -> U) -> Discography<U> {
-        let mut map = |releases: Vec<T>| releases.into_iter().map(&mut f).collect();
-        Discography {
-            albums: map(self.albums),
-            eps: map(self.eps),
-            singles: map(self.singles),
-            other: map(self.other),
-            appears_on: map(self.appears_on),
-        }
-    }
+pub struct Discography {
+    pub albums: Vec<Release>,
+    pub eps: Vec<Release>,
+    pub singles: Vec<Release>,
+    pub other: Vec<Release>,
+    pub appears_on: Vec<Release>,
 }
 
 impl Artist {

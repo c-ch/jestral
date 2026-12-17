@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Disc3 } from "@lucide/svelte";
-  import type { Release } from "@/lib/library";
+  import { releaseCoverUrl, type Release } from "@/lib/library";
   import { cn } from "@/lib/cva.config";
 
   let {
@@ -24,7 +24,7 @@
     </div>
   {:else}
     <img
-      src={release.cover_url}
+      src={releaseCoverUrl(release)}
       alt=""
       {loading}
       class="size-full object-cover"

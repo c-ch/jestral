@@ -37,7 +37,7 @@ impl CoverCache {
 
     /// A file response for the release's current cached cover, if it has one.
     pub async fn response(&self, release: &Release) -> laravel::Result<Option<FileResponse>> {
-        let version = release.cover_version();
+        let version = release.cover_version;
         if self.missing.lock().unwrap().get(&release.uuid) == Some(&version) {
             return Ok(None);
         }
@@ -197,7 +197,7 @@ mod tests {
         }
 
         async fn version(&self) -> i64 {
-            self.release().await.unwrap().cover_version()
+            self.release().await.unwrap().cover_version
         }
 
         async fn cover(&self) -> Option<Vec<u8>> {

@@ -76,11 +76,11 @@ pub async fn write(plan: &Plan<'_>, now: Timestamp) -> laravel::Result<usize> {
         mark_missing(&plan.gone, now).await?;
         vacate_rewritten_paths(plan, now).await?;
 
-        let saved_at_us = now.as_microsecond();
+        let cover_version = now.as_microsecond();
         let mut saved_releases = Vec::with_capacity(plan.releases.len());
         let mut saved_recordings = Vec::new();
         for release in &plan.releases {
-            let (release_id, release_uuid) = save_release(release, saved_at_us).await?;
+            let (release_id, release_uuid) = save_release(release, cover_version).await?;
             saved_releases.push((release_id, release.fields.album_artist.as_ref()));
             for recording in &release.recordings {
                 let recording_id = save_recording(recording, release_id, release_uuid).await?;
@@ -127,7 +127,7 @@ async fn vacate_rewritten_paths(plan: &Plan<'_>, now: Timestamp) -> laravel::Res
 
 async fn save_release(
     release: &ReleaseToSave<'_>,
-    saved_at_us: i64,
+    cover_version: i64,
 ) -> laravel::Result<(i64, Uuid)> {
     let fields = &release.fields;
     let title = fields.title;
@@ -151,7 +151,7 @@ async fn save_release(
                  labels = {labels}, mediums = {mediums}, genres = {genres},
                  musicbrainz_id = {musicbrainz_id},
                  musicbrainz_release_group_id = {musicbrainz_release_group_id},
-                 saved_at_us = {saved_at_us}
+                 cover_version = {cover_version}
              WHERE id = {id}
              RETURNING uuid"
         )
@@ -171,12 +171,12 @@ async fn save_release(
             "INSERT INTO releases (
                  uuid, title, type, original_date, date, country, barcode,
                  labels, mediums, genres, musicbrainz_id,
-                 musicbrainz_release_group_id, added_at, saved_at_us
+                 musicbrainz_release_group_id, added_at, cover_version
              )
              VALUES (
                  {uuid}, {title}, {release_type}, {original_date}, {date}, {country}, {barcode},
                  {labels}, {mediums}, {genres}, {musicbrainz_id},
-                 {musicbrainz_release_group_id}, {added_at}, {saved_at_us}
+                 {musicbrainz_release_group_id}, {added_at}, {cover_version}
              )
              RETURNING id"
         )

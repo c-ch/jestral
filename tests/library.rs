@@ -72,8 +72,7 @@ async fn releases_are_listed_with_their_album_artists(app: Application) -> larav
         .assert_inertia()
         .component("Releases/Index")
         .has("releases.data")
-        .has("releases.data.0.cover_url")
-        .missing("releases.data.0.saved_at_us")
+        .has("releases.data.0.cover_version")
         .has("releases.links");
 
     Ok(())
@@ -205,9 +204,7 @@ async fn a_release_shows_its_tracklist(app: Application) -> laravel::Result<()> 
         .assert_inertia()
         .component("Releases/Show")
         .equals("release.id", release_uuid.to_string())
-        .satisfies("release.cover_url", move |url: String| {
-            url.contains(&format!("/releases/{release_uuid}/cover?v="))
-        })
+        .equals("release.cover_version", release.cover_version)
         .has("release.mediums.0.position")
         .has("recordings.0.medium_position")
         .has("recordings.0.credits")
@@ -295,7 +292,7 @@ async fn an_artist_shows_their_discography(app: Application) -> laravel::Result<
         .component("Artists/Show")
         .equals("artist.id", daft_punk.uuid.to_string())
         .equals("artist.name", "Daft Punk")
-        .has("discography.albums.0.cover_url")
+        .has("discography.albums.0.cover_version")
         .satisfies("discography.albums", |releases: Vec<Value>| {
             titles(&releases) == ["Discovery", "Homework"]
         })
@@ -409,7 +406,7 @@ async fn a_release_with_a_picture_serves_its_cached_cover(app: Application) -> l
     let release = Release::query().first().await?.expect("the release was scanned");
     let user = User::factory().create().await?;
 
-    app.get(format!("/releases/{}/cover?v={}", release.uuid, release.cover_version()))
+    app.get(format!("/releases/{}/cover?v={}", release.uuid, release.cover_version))
         .acting_as(&user)
         .await
         .assert_ok()

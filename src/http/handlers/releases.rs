@@ -3,7 +3,7 @@ pub mod cover;
 use laravel::db::{self, Builder, Expr, col};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 
 use crate::models::{Credit, Listen, Recording, Release, User};
 
@@ -45,8 +45,7 @@ pub async fn index(
         sort,
         order,
     );
-    let releases =
-        query.paginate(60).await?.on_each_side(1).appends(&filters).map(ReleaseWithCover);
+    let releases = query.paginate(60).await?.on_each_side(1).appends(&filters);
 
     Ok(inertia::render("Releases/Index", props! { releases, sort, order }))
 }
@@ -112,27 +111,6 @@ fn join_listen_stats(query: Builder<Release>, user: &User, metric: Expr) -> Buil
 pub async fn show(mut release: Release) -> laravel::Result<Page> {
     release.load(Release::credits.with(Credit::artists_in_order())).await?;
     let recordings = release.tracklist().await?;
-    let release = ReleaseWithCover(release);
 
     Ok(inertia::render("Releases/Show", props! { release, recordings }))
-}
-
-pub struct ReleaseWithCover(pub Release);
-
-impl Serialize for ReleaseWithCover {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::Error;
-
-        #[derive(Serialize)]
-        struct Fields<'a> {
-            #[serde(flatten)]
-            release: &'a Release,
-            cover_url: String,
-        }
-
-        let Self(release) = self;
-        let cover_url = route!(cover::show, release = release, v = release.cover_version())
-            .map_err(S::Error::custom)?;
-        Fields { release, cover_url }.serialize(serializer)
-    }
 }

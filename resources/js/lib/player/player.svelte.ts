@@ -4,6 +4,7 @@ import {
   creditName,
   creditOf,
   recordingStreamUrl,
+  releaseCoverUrl,
   recordingTitle,
   releaseTitle,
   type Recording,
@@ -103,7 +104,7 @@ const queueEntrySchema = z.looseObject({
     .looseObject({
       id: z.string(),
       title: z.string().nullable(),
-      cover_url: z.string(),
+      cover_version: z.number(),
     })
     .pipe(z.custom<Release>()),
 });
@@ -505,7 +506,7 @@ export class Player {
       title: recordingTitle(recording),
       artist: creditName(creditOf(recording.credits, "artist")),
       release: releaseTitle(release),
-      coverUrl: release.cover_url,
+      coverUrl: releaseCoverUrl(release),
       duration: recording.duration_ms == null ? null : recording.duration_ms / 1000,
     });
     this.#saveQueue();
