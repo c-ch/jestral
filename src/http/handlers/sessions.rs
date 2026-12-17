@@ -51,7 +51,7 @@ pub async fn store(auth: Auth<User>, sign_in: ValidRequest<SignIn>) -> laravel::
 }
 
 pub async fn destroy(auth: Auth<User>) -> laravel::Result<Redirect> {
-    auth.logout().await?;
+    auth.logout_current_device().await?;
 
     Ok(Redirect::to("/sign-in"))
 }
