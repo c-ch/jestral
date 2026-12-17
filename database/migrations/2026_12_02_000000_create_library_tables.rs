@@ -16,7 +16,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.id();
             table.uuid("uuid").unique();
             // NULL when the files have no usable album tag; naming it is up to the UI.
-            table.text("title").nullable().index();
+            table.text("title").nullable();
             table.text("type").nullable();
             table.text("original_date").nullable();
             table.text("date").nullable();
@@ -39,6 +39,10 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.check("releases_genres_check", db::raw!("json_type(genres) = 'array'"));
         })
         .await?;
+    // Matches the search query's `ORDER BY title ASC, id DESC` so SQLite scans the index without sorting.
+    db::query!(tx, "CREATE INDEX releases_title_id_index ON releases (title ASC, id DESC)")
+        .statement()
+        .await?;
 
     tx.schema()
         .create("recordings", |table| {
@@ -50,7 +54,6 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             // Text with nanoseconds, since a fingerprint compares the exact mtime.
             table.text("modified_at").nullable();
             table.big_integer("duration_ms").nullable();
-            table.json("tags").default("{}");
             table.timestamp("missing_since").nullable();
             table.timestamp("added_at");
             table.foreign_id("release_id").constrained().restrict_on_delete();
@@ -67,7 +70,6 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                 "recordings_fingerprint_check",
                 db::raw!("(size IS NULL) = (modified_at IS NULL)"),
             );
-            table.check("recordings_tags_check", db::raw!("json_type(tags) = 'object'"));
         })
         .await?;
     // A new file can take the path of a missing one.
@@ -77,6 +79,18 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     )
     .statement()
     .await?;
+    // Matches the search query's `ORDER BY title ASC, id DESC` so SQLite scans the index without sorting.
+    db::query!(tx, "CREATE INDEX recordings_title_id_index ON recordings (title ASC, id DESC)")
+        .statement()
+        .await?;
+
+    tx.schema()
+        .create("recording_tags", |table| {
+            table.foreign_id("recording_id").primary().constrained().cascade_on_delete();
+            table.json("tags").default("{}");
+            table.check("recording_tags_tags_check", db::raw!("json_type(tags) = 'object'"));
+        })
+        .await?;
 
     tx.schema()
         .create("credits", |table| {

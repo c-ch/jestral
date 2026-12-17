@@ -15,6 +15,8 @@
 
   type RecordingWithRelease = Recording & { release: Release };
 
+  type Section = "recordings" | "releases" | "artists";
+
   type SearchResults = {
     q: string;
     recordings: SimplePaginator<RecordingWithRelease> | null;
@@ -28,6 +30,11 @@
   let input: HTMLInputElement | undefined;
 
   const request = useHttp<Record<string, never>, SearchResults>();
+  const sectionRequests = {
+    recordings: useHttp<Record<string, never>, SearchResults>(),
+    releases: useHttp<Record<string, never>, SearchResults>(),
+    artists: useHttp<Record<string, never>, SearchResults>(),
+  };
 
   const hasResults = $derived(
     Boolean(
@@ -39,8 +46,15 @@
 
   export const toggle = () => dialog.toggle();
 
-  async function load(url: string) {
+  function cancelRequests() {
     request.cancel();
+    sectionRequests.recordings.cancel();
+    sectionRequests.releases.cancel();
+    sectionRequests.artists.cancel();
+  }
+
+  async function load(url: string) {
+    cancelRequests();
     try {
       results = await request.get(url);
     } catch (error) {
@@ -48,11 +62,26 @@
     }
   }
 
-  const debouncedLoad = new Debouncer(load, { wait: 150 });
+  async function paginate<K extends Section>(section: K, url: string) {
+    const parsed = new URL(url, window.location.origin);
+    parsed.searchParams.set("section", section);
+    const sectionRequest = sectionRequests[section];
+    sectionRequest.cancel();
+    try {
+      const response = await sectionRequest.get(`${parsed.pathname}${parsed.search}`);
+      if (results && results.q === response.q) {
+        results[section] = response[section];
+      }
+    } catch (error) {
+      if (!(error instanceof HttpCancelledError)) throw error;
+    }
+  }
+
+  const debouncedLoad = new Debouncer(load, { wait: 120 });
 
   function cancel() {
     debouncedLoad.cancel();
-    request.cancel();
+    cancelRequests();
   }
 
   function search() {
@@ -126,7 +155,11 @@
     <div
       class="grid min-h-0 w-full max-w-5xl grid-cols-1 gap-8 overflow-y-auto overscroll-contain rounded-xl bg-white p-4 shadow-xl ring-6 ring-neutral-200 lg:auto-cols-fr lg:grid-flow-col"
     >
-      <SearchSection title="Tracks" paginator={results.recordings} onpaginate={load}>
+      <SearchSection
+        title="Tracks"
+        paginator={results.recordings}
+        onpaginate={(url) => paginate("recordings", url)}
+      >
         {#snippet children(recordings)}
           <div class="divide-y divide-neutral-200">
             {#each recordings as recording (recording.id)}
@@ -144,7 +177,11 @@
 
       {#if results.releases?.data.length || results.artists?.data.length}
         <div class="@container flex flex-col gap-4">
-          <SearchSection title="Releases" paginator={results.releases} onpaginate={load}>
+          <SearchSection
+            title="Releases"
+            paginator={results.releases}
+            onpaginate={(url) => paginate("releases", url)}
+          >
             {#snippet children(releases)}
               <div class="grid grid-cols-2 gap-4 @sm:grid-cols-4 @xl:grid-cols-8">
                 {#each releases as release (release.id)}
@@ -154,7 +191,11 @@
             {/snippet}
           </SearchSection>
 
-          <SearchSection title="Artists" paginator={results.artists} onpaginate={load}>
+          <SearchSection
+            title="Artists"
+            paginator={results.artists}
+            onpaginate={(url) => paginate("artists", url)}
+          >
             {#snippet children(artists)}
               <div class="grid grid-cols-4 gap-4 @xl:grid-cols-8">
                 {#each artists as artist (artist.id)}

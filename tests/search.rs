@@ -66,7 +66,7 @@ async fn search_matches_all_three_sections_in_order_with_relations(
     .await?;
     credit_to(&release_credit, &[&miles, &blue_note]).await?;
     create!(Release::factory() { title: "Blue Train" }).await?;
-    create!(Release::factory() { title: "Bitches Brew" }).await?;
+    create!(Release::factory() { title: "Sketches of Spain" }).await?;
 
     let recording =
         create!(Recording::factory() { release: &kind_of_blue, title: "Blue in Green" }).await?;
@@ -214,6 +214,76 @@ async fn each_section_paginates_independently_and_preserves_query_params(
             && recordings_prev.contains("artists=2")
             && recordings_prev.contains("recordings=1")
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn section_parameter_returns_only_the_requested_section(
+    app: Application,
+) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let holder = create!(Release::factory() { title: "Unrelated" }).await?;
+
+    for i in 1..=12 {
+        let label = format!("Match {i:02}");
+        artist(&label).await?;
+        create!(Release::factory() { title: &label }).await?;
+        create!(Recording::factory() { release: &holder, title: &label }).await?;
+    }
+
+    let recordings: Value = app
+        .get("/search?q=match&recordings=2&section=recordings")
+        .acting_as(&user)
+        .header("Accept", "application/json")
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(
+        field(recordings["recordings"]["data"].as_array().unwrap(), "title"),
+        ["Match 11", "Match 12"]
+    );
+    assert!(recordings["releases"].is_null());
+    assert!(recordings["artists"].is_null());
+
+    let releases: Value = app
+        .get("/search?q=match&releases=2&section=releases")
+        .acting_as(&user)
+        .header("Accept", "application/json")
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(
+        field(releases["releases"]["data"].as_array().unwrap(), "title"),
+        ["Match 09", "Match 10", "Match 11", "Match 12"]
+    );
+    assert!(releases["recordings"].is_null());
+    assert!(releases["artists"].is_null());
+
+    let artists: Value = app
+        .get("/search?q=match&artists=2&section=artists")
+        .acting_as(&user)
+        .header("Accept", "application/json")
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(
+        field(artists["artists"]["data"].as_array().unwrap(), "name"),
+        ["Match 09", "Match 10", "Match 11", "Match 12"]
+    );
+    assert!(artists["recordings"].is_null());
+    assert!(artists["releases"].is_null());
+
+    let fallback: Value = app
+        .get("/search?q=match&section=unknown")
+        .acting_as(&user)
+        .header("Accept", "application/json")
+        .await
+        .assert_ok()
+        .json();
+    assert!(fallback["recordings"].is_object());
+    assert!(fallback["releases"].is_object());
+    assert!(fallback["artists"].is_object());
 
     Ok(())
 }

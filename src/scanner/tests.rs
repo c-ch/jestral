@@ -3876,8 +3876,15 @@ impl Library {
     /// The values of the tag in each file, as stored, in the order of their
     /// paths.
     async fn tag(&self, key: ItemKey) -> Vec<Vec<String>> {
-        let rows: Vec<Json<Tags>> =
-            db::query!("SELECT tags FROM recordings ORDER BY path").select_as().await.unwrap();
+        let rows: Vec<Json<Tags>> = db::query!(
+            "SELECT recording_tags.tags
+             FROM recordings
+             JOIN recording_tags ON recording_tags.recording_id = recordings.id
+             ORDER BY recordings.path"
+        )
+        .select_as()
+        .await
+        .unwrap();
         rows.iter().map(|Json(tags)| tags.values(key).to_vec()).collect()
     }
 

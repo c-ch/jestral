@@ -27,10 +27,12 @@ struct StoredRow {
 
 pub async fn load() -> laravel::Result<StoredFiles> {
     let rows: Vec<StoredRow> = db::query!(
-        "SELECT id, path, size, modified_at, duration_ms,
-             missing_since, added_at, tags, release_id
+        "SELECT recordings.id, recordings.path, recordings.size, recordings.modified_at,
+             recordings.duration_ms, recordings.missing_since, recordings.added_at,
+             coalesce(recording_tags.tags, '{{}}') AS tags, recordings.release_id
          FROM recordings
-         ORDER BY id"
+         LEFT JOIN recording_tags ON recording_tags.recording_id = recordings.id
+         ORDER BY recordings.id"
     )
     .select_as()
     .await?;
@@ -220,7 +222,7 @@ async fn save_recording(
         db::query!(
             "UPDATE recordings
              SET path = {path}, size = {size}, modified_at = {modified_at},
-                 duration_ms = {duration_ms}, tags = {tags}, missing_since = NULL,
+                 duration_ms = {duration_ms}, missing_since = NULL,
                  release_id = {release_id}, medium_position = {medium_position},
                  position = {position}, title = {title},
                  musicbrainz_track_id = {musicbrainz_track_id},
@@ -229,6 +231,13 @@ async fn save_recording(
         )
         .statement()
         .await?;
+        db::query!(
+            "INSERT INTO recording_tags (recording_id, tags)
+             VALUES ({id}, {tags})
+             ON CONFLICT (recording_id) DO UPDATE SET tags = excluded.tags"
+        )
+        .insert()
+        .await?;
         return Ok(id);
     }
 
@@ -236,15 +245,14 @@ async fn save_recording(
     let base_uuid = recording.uuid(release_uuid);
     for attempt in 0_u64.. {
         let uuid = candidate_uuid(base_uuid, attempt);
-        let tags = Json(scanned.tags());
         let inserted = db::query!(
             "INSERT INTO recordings (
-                 uuid, path, size, modified_at, duration_ms, tags, missing_since, added_at,
+                 uuid, path, size, modified_at, duration_ms, missing_since, added_at,
                  release_id, medium_position, position, title,
                  musicbrainz_track_id, musicbrainz_recording_id
              )
              VALUES (
-                 {uuid}, {path}, {size}, {modified_at}, {duration_ms}, {tags}, NULL, {added_at},
+                 {uuid}, {path}, {size}, {modified_at}, {duration_ms}, NULL, {added_at},
                  {release_id}, {medium_position}, {position}, {title},
                  {musicbrainz_track_id}, {musicbrainz_recording_id}
              )
@@ -254,7 +262,12 @@ async fn save_recording(
         .await;
         match inserted {
             Ok(id) => {
-                return Ok(id.unwrap_or_else(|| unreachable!("INSERT RETURNING id yields a row")));
+                let id = id.unwrap_or_else(|| unreachable!("INSERT RETURNING id yields a row"));
+                let tags = Json(scanned.tags());
+                db::query!("INSERT INTO recording_tags (recording_id, tags) VALUES ({id}, {tags})")
+                    .insert()
+                    .await?;
+                return Ok(id);
             }
             Err(error)
                 if db::is_unique_violation(&error) && recording_uuid_exists(uuid).await? =>
