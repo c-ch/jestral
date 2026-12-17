@@ -2,8 +2,7 @@ use laravel::auth::Auth;
 use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::rate_limit::{self, Limit};
-use laravel::validation::{InvalidInput, ValidRequest};
+use laravel::rate_limit::Limit;
 
 use crate::http::handlers::releases;
 use crate::models::User;
@@ -22,30 +21,11 @@ pub async fn create() -> Page {
     inertia::render("Auth/SignIn", props! {})
 }
 
-pub async fn store(auth: Auth<User>, sign_in: ValidRequest<SignIn>) -> laravel::Result<Redirect> {
-    let limit = Limit::per_minute(5);
-    let key = format!("login:{}|{}", sign_in.username.to_lowercase(), sign_in.request().ip());
-
-    if let Err(too_many) = rate_limit::check(&key, limit).await? {
-        let seconds = too_many.retry_after().as_millis().div_ceil(1_000).max(1);
-        let message = format!("Too many sign-in attempts. Try again in {seconds} seconds.");
-
-        return Err(InvalidInput::new().with("username", message).into());
-    }
-
-    if let Err(error) = auth.attempt(&sign_in.username, &sign_in.password).remember(true).await {
-        rate_limit::hit(&key, limit).await?;
-
-        if error.is::<InvalidInput>() {
-            return Err(InvalidInput::new()
-                .with("username", "Incorrect username or password.")
-                .into());
-        }
-
-        return Err(error);
-    }
-
-    rate_limit::clear(&key).await?;
+pub async fn store(auth: Auth<User>, Valid(input): Valid<SignIn>) -> laravel::Result<Redirect> {
+    auth.attempt(&input.username, &input.password)
+        .remember(true)
+        .throttle(Limit::per_minute(5))
+        .await?;
 
     Ok(Redirect::intended(releases::index, ()))
 }
