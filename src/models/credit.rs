@@ -8,7 +8,9 @@ use crate::models::Artist;
 #[model]
 pub struct Credit {
     pub id: i64,
+    #[serde(skip)]
     pub release_id: Option<i64>,
+    #[serde(skip)]
     pub recording_id: Option<i64>,
     pub role: Role,
     pub name: String,
