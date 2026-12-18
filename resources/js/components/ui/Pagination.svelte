@@ -11,9 +11,6 @@
   const next = $derived(links.at(-1)?.url ?? null);
   const pages = $derived(links.slice(1, -1));
 
-  // UrlMethodPair bypasses @inertiajs/svelte's stale node.href fallback on reactive updates.
-  const inertiaLink = (url: string) => ({ href: { url, method: "get" as const }, prefetch: true });
-
   const edgeLinkClass = cn(
     buttonVariants({ variant: "ghost", size: "icon-sm" }),
     "aria-disabled:pointer-events-none aria-disabled:opacity-50",
@@ -22,7 +19,7 @@
 
 {#snippet edgeLink(url: string | null, label: string, Icon: typeof ChevronLeft)}
   {#if url}
-    <a class={edgeLinkClass} href={url} use:inertia={inertiaLink(url)} aria-label={label}>
+    <a class={edgeLinkClass} href={url} use:inertia={{ prefetch: true }} aria-label={label}>
       <Icon />
     </a>
   {:else}
@@ -44,7 +41,7 @@
             "min-w-8 px-2 text-xs font-normal tabular-nums",
           )}
           href={link.url}
-          use:inertia={inertiaLink(link.url)}
+          use:inertia={{ prefetch: true }}
           aria-label="Page {link.label}"
           aria-current={link.active ? "page" : undefined}
         >
