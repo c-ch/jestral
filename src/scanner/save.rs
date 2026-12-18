@@ -165,8 +165,7 @@ async fn save_release(
     }
 
     let added_at = release.added_at;
-    for attempt in 0_u64.. {
-        let uuid = candidate_uuid(release.uuid, attempt);
+    for uuid in uuid::candidates(release.uuid) {
         let labels = Json(&fields.labels);
         let mediums = Json(&fields.mediums);
         let genres = Json(&fields.genres);
@@ -243,9 +242,7 @@ async fn save_recording(
     }
 
     let added_at = recording.added_at;
-    let base_uuid = recording.uuid(release_uuid);
-    for attempt in 0_u64.. {
-        let uuid = candidate_uuid(base_uuid, attempt);
+    for uuid in uuid::candidates(recording.uuid(release_uuid)) {
         let inserted = db::query!(
             "INSERT INTO recordings (
                  uuid, path, size, modified_at, duration_ms, missing_since, added_at,
@@ -279,10 +276,6 @@ async fn save_recording(
         }
     }
     unreachable!("u64 attempts never exhaust")
-}
-
-fn candidate_uuid(base: Uuid, attempt: u64) -> Uuid {
-    if attempt == 0 { base } else { uuid::disambiguate(base, attempt) }
 }
 
 async fn recording_uuid_exists(uuid: Uuid) -> laravel::Result<bool> {

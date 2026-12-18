@@ -15,11 +15,13 @@ pub fn v8(context: &str, bytes: &[u8]) -> Uuid {
     hasher.finish()
 }
 
-pub fn disambiguate(uuid: Uuid, attempt: u64) -> Uuid {
-    let mut hasher = UuidHasher::new(DISAMBIGUATE);
-    hasher.bytes(uuid.as_bytes());
-    hasher.u64(attempt);
-    hasher.finish()
+pub fn candidates(base: Uuid) -> impl Iterator<Item = Uuid> {
+    std::iter::once(base).chain((1_u64..).map(move |attempt| {
+        let mut hasher = UuidHasher::new(DISAMBIGUATE);
+        hasher.bytes(base.as_bytes());
+        hasher.u64(attempt);
+        hasher.finish()
+    }))
 }
 
 pub struct UuidHasher(Hasher);
@@ -128,5 +130,18 @@ mod tests {
         none.opt_str(None);
 
         assert_ne!(some_empty.finish(), none.finish());
+    }
+
+    #[test]
+    fn candidates_start_with_base_and_disambiguate() {
+        let base = v8(RELEASE, b"same");
+        let [first, second, third]: [Uuid; 3] =
+            candidates(base).take(3).collect::<Vec<_>>().try_into().unwrap();
+        assert_eq!(first, base);
+        assert_ne!(second, base);
+        assert_ne!(third, base);
+        assert_ne!(second, third);
+        assert_eq!(second.get_version(), Some(Version::Custom));
+        assert_eq!(second.get_variant(), Variant::RFC4122);
     }
 }
