@@ -9,8 +9,8 @@
 <a
   href="/artists/{artist.id}"
   use:inertia={{ prefetch: true }}
-  class="flex min-w-0 flex-col gap-1 text-center text-xs text-neutral-900 link"
+  class="flex min-w-0 items-center gap-3 py-2 pr-1 text-xs text-neutral-900 link -outline-offset-3 hover:bg-neutral-50"
 >
-  <ArtistImage />
+  <ArtistImage class="size-10 shrink-0" />
   <span class="truncate" title={artist.name}>{artist.name}</span>
 </a>

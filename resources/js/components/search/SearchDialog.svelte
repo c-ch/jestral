@@ -4,9 +4,10 @@
   import { Search, X } from "@lucide/svelte";
   import { Debouncer } from "@tanstack/pacer";
   import { onDestroy } from "svelte";
-  import ArtistCard from "@/components/artist/ArtistCard.svelte";
   import ReleaseCard from "@/components/release/ReleaseCard.svelte";
+  import SearchArtist from "@/components/search/SearchArtist.svelte";
   import SearchRecording from "@/components/search/SearchRecording.svelte";
+  import SearchRelease from "@/components/search/SearchRelease.svelte";
   import SearchSection from "@/components/search/SearchSection.svelte";
   import Button from "@/components/ui/Button.svelte";
   import Dialog from "@/components/ui/Dialog.svelte";
@@ -37,11 +38,7 @@
   };
 
   const hasResults = $derived(
-    Boolean(
-      results?.recordings?.data.length ||
-      results?.releases?.data.length ||
-      results?.artists?.data.length,
-    ),
+    [results?.recordings, results?.releases, results?.artists].some((page) => page?.data.length),
   );
 
   export const toggle = () => dialog.toggle();
@@ -99,13 +96,6 @@
     search();
   }
 
-  function play(recording: RecordingWithRelease, list: Array<RecordingWithRelease>) {
-    player.togglePlay(
-      list.map((item) => ({ recording: item, release: item.release })),
-      list.indexOf(recording),
-    );
-  }
-
   onDestroy(cancel);
 </script>
 
@@ -113,95 +103,105 @@
   bind:this={dialog}
   onclose={reset}
   aria-label="Search library"
-  class="flex-col items-center gap-5 px-4 pt-20 pb-4 open:flex"
+  class="flex-col pt-20 open:flex"
 >
   <div
-    class="flex w-full max-w-2xl shrink-0 items-center gap-3 rounded-xl bg-white px-4 py-3.5 shadow-xl ring-6 ring-neutral-200"
+    class="pointer-events-none z-10 -mt-2 -mb-10 shrink-0 [scrollbar-gutter:stable] overflow-x-hidden overflow-y-auto px-4 pt-2 pb-10"
   >
-    <Search class="size-5 shrink-0 text-neutral-400" aria-hidden="true" />
-    <input
-      bind:this={input}
-      bind:value={query}
-      type="search"
-      placeholder="Search library…"
-      autocomplete="off"
-      spellcheck={false}
-      oninput={search}
-      class="w-full min-w-0 text-lg text-neutral-900 outline-none placeholder:text-neutral-400 [&::-webkit-search-cancel-button]:hidden"
-    />
-    {#if results && !hasResults}
-      <span class="shrink-0 text-sm text-neutral-500">No results</span>
-    {/if}
-    {#if query}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Clear search"
-        onclick={() => {
-          reset();
-          input?.focus();
-        }}
-      >
-        <X />
-      </Button>
-    {/if}
+    <div
+      class="pointer-events-auto mx-auto flex max-w-4xl items-center gap-3 rounded-xl bg-white px-4 py-3.5 shadow-xl ring-6 ring-neutral-200"
+    >
+      <Search class="size-5 shrink-0 text-neutral-400" aria-hidden="true" />
+      <input
+        bind:this={input}
+        bind:value={query}
+        type="search"
+        placeholder="Search library…"
+        autocomplete="off"
+        spellcheck={false}
+        oninput={search}
+        class="w-full min-w-0 text-lg text-neutral-900 outline-none placeholder:text-neutral-400 [&::-webkit-search-cancel-button]:hidden"
+      />
+      {#if results && !hasResults}
+        <span class="shrink-0 text-sm text-neutral-500">No results</span>
+      {/if}
+      {#if query}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Clear search"
+          onclick={() => {
+            reset();
+            input?.focus();
+          }}
+        >
+          <X />
+        </Button>
+      {/if}
+    </div>
   </div>
 
   {#if results && hasResults}
     <div
-      class="grid min-h-0 w-full max-w-5xl grid-cols-1 gap-8 overflow-y-auto overscroll-contain rounded-xl bg-white p-4 shadow-xl ring-6 ring-neutral-200 lg:auto-cols-fr lg:grid-flow-col"
+      class="grid min-h-0 flex-1 [scrollbar-gutter:stable] overflow-x-hidden overflow-y-auto overscroll-contain"
     >
-      <SearchSection
-        title="Tracks"
-        paginator={results.recordings}
-        onpaginate={(url) => paginate("recordings", url)}
-      >
-        {#snippet children(recordings)}
-          <div class="divide-y divide-neutral-200">
-            {#each recordings as recording (recording.id)}
+      <button
+        type="button"
+        tabindex="-1"
+        aria-label="Close"
+        onclick={(event) => event.currentTarget.closest("dialog")?.close()}
+        class="col-start-1 row-start-1 cursor-default"
+      ></button>
+      <div class="pointer-events-none col-start-1 row-start-1 self-start px-4 pt-5 pb-8">
+        <div
+          class="mx-auto grid max-w-4xl grid-cols-1 gap-5 has-[[data-many]]:items-start md:auto-cols-fr md:grid-flow-col-dense md:auto-rows-[auto_1fr] md:has-[>:nth-child(3)]:*:nth-[1_of_[data-many]]:row-span-2"
+        >
+          <SearchSection
+            title="Tracks"
+            paginator={results.recordings}
+            class="md:has-[>div>:nth-child(10)]:self-stretch"
+            onpaginate={(url) => paginate("recordings", url)}
+          >
+            {#snippet item(recording)}
               <SearchRecording
                 {recording}
                 release={recording.release}
                 current={recording.id === player.current?.recording.id}
                 playing={player.playing}
-                onplay={() => play(recording, recordings)}
+                onplay={() => player.togglePlay([{ recording, release: recording.release }])}
               />
-            {/each}
-          </div>
-        {/snippet}
-      </SearchSection>
+            {/snippet}
+          </SearchSection>
 
-      {#if results.releases?.data.length || results.artists?.data.length}
-        <div class="@container flex flex-col gap-4">
           <SearchSection
             title="Releases"
             paginator={results.releases}
+            manyLayout="grid"
+            class="peer/releases"
             onpaginate={(url) => paginate("releases", url)}
           >
-            {#snippet children(releases)}
-              <div class="grid grid-cols-2 gap-4 @sm:grid-cols-4 @xl:grid-cols-8">
-                {#each releases as release (release.id)}
-                  <ReleaseCard {release} loading="eager" />
-                {/each}
-              </div>
+            {#snippet item(release, many)}
+              {#if many}
+                <ReleaseCard {release} loading="eager" />
+              {:else}
+                <SearchRelease {release} />
+              {/if}
             {/snippet}
           </SearchSection>
 
           <SearchSection
             title="Artists"
             paginator={results.artists}
+            manyLayout="columns"
+            class="md:peer-data-many/releases:has-[>div>:nth-child(7)]:self-stretch"
             onpaginate={(url) => paginate("artists", url)}
           >
-            {#snippet children(artists)}
-              <div class="grid grid-cols-4 gap-4 @xl:grid-cols-8">
-                {#each artists as artist (artist.id)}
-                  <ArtistCard {artist} />
-                {/each}
-              </div>
+            {#snippet item(artist)}
+              <SearchArtist {artist} />
             {/snippet}
           </SearchSection>
         </div>
-      {/if}
+      </div>
     </div>
   {/if}
 </Dialog>
