@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -8,7 +9,7 @@ use super::Failure;
 use super::credit::Credit;
 use super::read::ScannedFile;
 use super::release::{self, Release, ReleaseFields};
-use super::stored_files::{Matches, StoredFile, StoredFiles};
+use super::stored_files::{StoredFile, StoredFiles};
 use crate::models::Role;
 use crate::tag::Tags;
 use crate::uuid::{self, UuidHasher};
@@ -81,8 +82,8 @@ impl<'a> RecordingFields<'a> {
     }
 }
 
-pub(super) struct PlannedFile<'file> {
-    pub scanned: &'file ScannedFile<'file>,
+struct PlannedFile<'file> {
+    scanned: &'file ScannedFile<'file>,
     id: Option<i64>,
     added_at: Timestamp,
     previous_release_id: Option<i64>,
@@ -117,7 +118,7 @@ pub fn plan<'file>(
     // Every file is new on the first import, so when it was added is guessed
     // from the file itself.
     let first_import = stored.is_empty();
-    let Matches { files: matches, gone } = stored.match_files(scanned, failures);
+    let Matches { files: matches, gone } = match_files(stored, scanned, failures);
 
     let planned: Vec<PlannedFile<'file>> = scanned
         .iter()
@@ -137,8 +138,8 @@ pub fn plan<'file>(
             }
         })
         .collect();
-    let releases = release::group(&planned);
-    let kept_ids = kept_release_ids(&releases);
+    let releases = release::group(scanned);
+    let kept_ids = kept_release_ids(&releases, &planned);
     let mut present_files: HashMap<i64, usize> = HashMap::new();
     for file in stored.into_iter().filter(|file| !file.is_missing) {
         *present_files.entry(file.release_id).or_default() += 1;
@@ -149,7 +150,7 @@ pub fn plan<'file>(
         // Made of present files of the kept release, and as many as it had,
         // so of the same files.
         let is_saved = kept_id.is_some_and(|id| {
-            release.files.iter().all(|file| file.is_saved_on(kept_id))
+            release.files.iter().all(|&index| planned[index].is_saved_on(kept_id))
                 && present_files.get(&id) == Some(&release.files.len())
         });
         if is_saved {
@@ -160,6 +161,7 @@ pub fn plan<'file>(
         let Release { files, fields, .. } = release;
         let recordings = files
             .iter()
+            .map(|&index| &planned[index])
             .filter(|file| !file.is_saved_on(kept_id))
             .map(|file| RecordingToSave {
                 id: file.id,
@@ -170,7 +172,7 @@ pub fn plan<'file>(
             .collect();
         let added_at = files
             .iter()
-            .map(|file| file.added_at)
+            .map(|&index| planned[index].added_at)
             .min()
             .unwrap_or_else(|| unreachable!("a release is made of at least one file"));
         plan.releases.push(ReleaseToSave { id: kept_id, uuid, added_at, fields, recordings });
@@ -178,12 +180,99 @@ pub fn plan<'file>(
     plan
 }
 
-fn kept_release_ids(releases: &[Release<'_, '_>]) -> Vec<Option<i64>> {
+struct Matches<'stored> {
+    files: Vec<Option<&'stored StoredFile>>,
+    gone: Vec<i64>,
+}
+
+fn match_files<'stored>(
+    stored: &'stored StoredFiles,
+    scanned: &[ScannedFile<'stored>],
+    failures: &[Failure],
+) -> Matches<'stored> {
+    // A file is under the path of a failure if one of its ancestors, which
+    // include the file itself and the music directory, is that path.
+    let failed: HashSet<&Path> = failures.iter().map(|failure| failure.path.as_path()).collect();
+    let is_failed =
+        |path: &str| Path::new(path).ancestors().any(|ancestor| failed.contains(ancestor));
+
+    let mut matched_ids = HashSet::with_capacity(scanned.len());
+    let mut files: Vec<Option<&StoredFile>> = scanned
+        .iter()
+        .map(|file| {
+            let stored = match file.unchanged() {
+                Some(stored) => Some(stored).filter(|stored| !is_failed(&stored.path))?,
+                None => stored.at_path(file.path()).filter(|stored| !is_failed(&stored.path))?,
+            };
+            matched_ids.insert(stored.id);
+            Some(stored)
+        })
+        .collect();
+
+    let mut stored_by_identity: HashMap<_, Vec<&StoredFile>> = HashMap::new();
+    for file in stored {
+        if !matched_ids.contains(&file.id)
+            && !is_failed(&file.path)
+            && let Some(identity) = recording_identity(&file.tags)
+        {
+            stored_by_identity.entry(identity).or_default().push(file);
+        }
+    }
+    let mut moved_by_identity: HashMap<_, Vec<usize>> = HashMap::new();
+    for (index, file) in scanned.iter().enumerate() {
+        if files[index].is_none()
+            && let Some(identity) = recording_identity(file.tags())
+        {
+            moved_by_identity.entry(identity).or_default().push(index);
+        }
+    }
+    for (identity, moved) in moved_by_identity {
+        let stored = stored_by_identity.get(&identity).map_or(&[][..], Vec::as_slice);
+        if let ([index], [file]) = (moved.as_slice(), stored) {
+            files[*index] = Some(*file);
+            matched_ids.insert(file.id);
+        }
+    }
+
+    let gone = stored
+        .into_iter()
+        .filter(|file| {
+            !file.is_missing && !is_failed(&file.path) && !matched_ids.contains(&file.id)
+        })
+        .map(|file| file.id)
+        .collect();
+    Matches { files, gone }
+}
+
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct RecordingIdentity<'a> {
+    title: &'a str,
+    artist: Option<&'a str>,
+    album: Option<&'a str>,
+    album_artist: Option<&'a str>,
+    disc_number: Option<i64>,
+    track_number: Option<i64>,
+    musicbrainz_track_id: Option<&'a str>,
+}
+
+fn recording_identity(tags: &Tags) -> Option<RecordingIdentity<'_>> {
+    Some(RecordingIdentity {
+        title: tags.text(ItemKey::TrackTitle)?,
+        artist: tags.text(ItemKey::TrackArtist),
+        album: tags.text(ItemKey::AlbumTitle),
+        album_artist: tags.text(ItemKey::AlbumArtist),
+        disc_number: tags.number(ItemKey::DiscNumber),
+        track_number: tags.number(ItemKey::TrackNumber),
+        musicbrainz_track_id: tags.text(ItemKey::MusicBrainzTrackId),
+    })
+}
+
+fn kept_release_ids(releases: &[Release<'_>], planned: &[PlannedFile<'_>]) -> Vec<Option<i64>> {
     let counts: Vec<HashMap<i64, usize>> = releases
         .iter()
         .map(|release| {
             let mut counts = HashMap::new();
-            for id in release.files.iter().filter_map(|file| file.previous_release_id) {
+            for id in release.files.iter().filter_map(|&index| planned[index].previous_release_id) {
                 *counts.entry(id).or_default() += 1;
             }
             counts

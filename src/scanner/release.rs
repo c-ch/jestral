@@ -9,41 +9,38 @@ use lofty::tag::ItemKey;
 
 use crate::models::{self, Medium, ReleaseLabel, ReleaseType, Role};
 use crate::scanner::credit::Credit;
-use crate::scanner::plan::PlannedFile;
 use crate::scanner::read::ScannedFile;
 use crate::tag::Tags;
 use crate::uuid::{self, UuidHasher};
 
-pub fn group<'planned, 'file>(
-    files: &'planned [PlannedFile<'file>],
-) -> Vec<Release<'planned, 'file>> {
-    let mut seeds: BTreeMap<SeedKey<'file>, Vec<&'planned PlannedFile<'file>>> = BTreeMap::new();
-    for file in files {
-        let key = match file.scanned.tags().text(ItemKey::MusicBrainzReleaseId) {
+pub fn group<'file>(scanned_files: &'file [ScannedFile<'file>]) -> Vec<Release<'file>> {
+    let mut seeds: BTreeMap<SeedKey<'file>, Vec<usize>> = BTreeMap::new();
+    for (index, file) in scanned_files.iter().enumerate() {
+        let key = match file.tags().text(ItemKey::MusicBrainzReleaseId) {
             Some(id) => SeedKey::MusicBrainz(id),
-            None => SeedKey::Identity(Identity::of_file(file.scanned)),
+            None => SeedKey::Identity(Identity::of_file(file)),
         };
-        seeds.entry(key).or_default().push(file);
+        seeds.entry(key).or_default().push(index);
     }
 
-    let mut mergeable: BTreeMap<_, Vec<Release<'planned, 'file>>> = BTreeMap::new();
+    let mut mergeable: BTreeMap<_, Vec<Release<'file>>> = BTreeMap::new();
     for group in seeds.into_values() {
-        let release = Release::new(group);
+        let release = Release::new(scanned_files, group);
         mergeable.entry(release.identity.merge_key()).or_default().push(release);
     }
-    mergeable.into_values().flat_map(merge).collect()
+    mergeable.into_values().flat_map(|releases| merge(scanned_files, releases)).collect()
 }
 
-pub struct Release<'planned, 'file> {
-    pub files: Vec<&'planned PlannedFile<'file>>,
+pub struct Release<'file> {
+    pub files: Vec<usize>,
     pub fields: ReleaseFields<'file>,
     identity: Identity<'file>,
 }
 
-impl<'planned, 'file> Release<'planned, 'file> {
-    fn new(mut files: Vec<&'planned PlannedFile<'file>>) -> Self {
-        files.sort_by(|a, b| order(a.scanned).cmp(&order(b.scanned)));
-        let scanned = || files.iter().map(|file| file.scanned);
+impl<'file> Release<'file> {
+    fn new(scanned_files: &'file [ScannedFile<'file>], mut files: Vec<usize>) -> Self {
+        files.sort_by(|&a, &b| order(&scanned_files[a]).cmp(&order(&scanned_files[b])));
+        let scanned = || files.iter().map(|&index| &scanned_files[index]);
         let tags = || scanned().map(ScannedFile::tags);
 
         let location = scanned()
@@ -76,7 +73,7 @@ impl<'planned, 'file> Release<'planned, 'file> {
         self.identity.uuid()
     }
 
-    fn proximity(&self, other: &Release<'_, '_>) -> usize {
+    fn proximity(&self, other: &Release<'_>) -> usize {
         let (a, b) = (self.identity.location, other.identity.location);
         a.components().zip(b.components()).take_while(|(a, b)| a == b).count()
     }
@@ -97,9 +94,10 @@ enum SeedKey<'file> {
     Identity(Identity<'file>),
 }
 
-fn merge<'planned, 'file>(
-    mut releases: Vec<Release<'planned, 'file>>,
-) -> Vec<Release<'planned, 'file>> {
+fn merge<'file>(
+    scanned_files: &'file [ScannedFile<'file>],
+    mut releases: Vec<Release<'file>>,
+) -> Vec<Release<'file>> {
     if releases.len() <= 1 {
         return releases;
     }
@@ -107,12 +105,12 @@ fn merge<'planned, 'file>(
         // `b` is the higher index, so removing it leaves `a` where it is.
         let b = releases.swap_remove(b);
         let files = mem::take(&mut releases[a].files).into_iter().chain(b.files).collect();
-        releases[a] = Release::new(files);
+        releases[a] = Release::new(scanned_files, files);
     }
     releases
 }
 
-fn next_merge(releases: &[Release<'_, '_>]) -> Option<(usize, usize)> {
+fn next_merge(releases: &[Release<'_>]) -> Option<(usize, usize)> {
     let mut candidates = Vec::new();
     for a in 0..releases.len() {
         for b in a + 1..releases.len() {
@@ -130,7 +128,7 @@ fn next_merge(releases: &[Release<'_, '_>]) -> Option<(usize, usize)> {
         .map(|(_, a, b)| (a, b))
 }
 
-fn is_certain(releases: &[Release<'_, '_>], index: usize, proximity: usize) -> bool {
+fn is_certain(releases: &[Release<'_>], index: usize, proximity: usize) -> bool {
     let fitting: Vec<usize> = (0..releases.len())
         .filter(|&other| {
             other != index
