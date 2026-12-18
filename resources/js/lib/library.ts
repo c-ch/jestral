@@ -27,6 +27,7 @@ export type Release = {
   type: "album" | "ep" | "single" | "broadcast" | "other" | null;
   mediums: Array<Medium>;
   genres: Array<string>;
+  original_date: string | null;
   date: string | null;
   cover_version: number | null;
   credits: Array<Credit>;
@@ -84,6 +85,9 @@ export function creditParts(
 }
 
 export const releaseTitle = ({ title }: Release) => title ?? "Unknown album";
+
+export const releaseYear = ({ original_date, date }: Release) =>
+  (original_date ?? date)?.slice(0, 4);
 
 export const recordingTitle = ({ title }: Recording) => title ?? "Unknown title";
 

@@ -2,7 +2,14 @@
   import ReleaseCover from "@/components/release/ReleaseCover.svelte";
   import CreditLinks from "@/components/release/CreditLinks.svelte";
   import ReleaseTracklist from "@/components/release/ReleaseTracklist.svelte";
-  import { creditOf, releaseTitle, type Medium, type Recording, type Release } from "@/lib/library";
+  import {
+    creditOf,
+    releaseTitle,
+    releaseYear,
+    type Medium,
+    type Recording,
+    type Release,
+  } from "@/lib/library";
   import { player } from "@/lib/player.svelte";
 
   type Props = { release: Release; recordings: Array<Recording> };
@@ -11,7 +18,7 @@
 
   const albumArtist = $derived(creditOf(release.credits, "albumartist"));
 
-  const meta = $derived([release.genres[0], release.date?.slice(0, 4)].filter(Boolean).join(" · "));
+  const meta = $derived([release.genres[0], releaseYear(release)].filter(Boolean).join(" · "));
 
   const queued = $derived(recordings.map((recording) => ({ recording, release })));
 

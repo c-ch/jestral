@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { creditOf, releaseTitle, type Release } from "@/lib/library";
+  import { creditOf, releaseTitle, releaseYear, type Release } from "@/lib/library";
   import { inertia } from "@inertiajs/svelte";
   import CreditLinks from "@/components/release/CreditLinks.svelte";
   import ReleaseCover from "@/components/release/ReleaseCover.svelte";
@@ -16,7 +16,7 @@
 
   const releaseHref = $derived(`/releases/${release.id}`);
   const albumArtist = $derived(creditOf(release.credits, "albumartist"));
-  const year = $derived(release.date?.slice(0, 4));
+  const year = $derived(releaseYear(release));
 </script>
 
 <article class="flex min-w-0 flex-col gap-1">
