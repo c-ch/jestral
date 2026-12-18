@@ -137,8 +137,9 @@ fn read_tag(file: &mut File, path: &Path) -> anyhow::Result<(Tag, Option<NonZero
 }
 
 pub fn cover(path: &Path) -> anyhow::Result<Option<Picture>> {
+    let options = ParseOptions::new().read_properties(false).parsing_mode(ParsingMode::Relaxed);
     let file = Probe::open(path)
-        .and_then(|probe| probe.options(ParseOptions::new().read_properties(false)).read())
+        .and_then(|probe| probe.options(options).read())
         .with_context(|| format!("failed to read {}", path.display()))?;
     let pictures = || file.tags().iter().flat_map(|tag| tag.pictures());
 
@@ -223,6 +224,21 @@ mod tests {
         let tags = read_path(file.path());
 
         assert_eq!(tags.text(ItemKey::TrackTitle), Some("Come Together"));
+    }
+
+    /// GIVEN: an MP3 whose tag has a date with slashes alongside a cover picture.
+    ///
+    /// EXPECTED: the cover picture is still read.
+    #[test]
+    fn cover_reads_past_bad_frames() {
+        let file = mp3_with_frames(&[
+            (b"TDRC", b"\x032014/05/12"),
+            (b"APIC", b"\x00image/jpeg\x00\x03\x00pic-bytes"),
+        ]);
+
+        let picture = cover(file.path()).unwrap().unwrap();
+
+        assert_eq!(picture.data(), b"pic-bytes");
     }
 
     /// GIVEN: an MP3 whose tag has the totals in TRCK and TPOS as
