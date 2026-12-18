@@ -153,7 +153,8 @@ async fn save_release(
                  labels = {labels}, mediums = {mediums}, genres = {genres},
                  musicbrainz_id = {musicbrainz_id},
                  musicbrainz_release_group_id = {musicbrainz_release_group_id},
-                 cover_version = {cover_version}
+                 cover_version = {cover_version},
+                 cover_hash = NULL
              WHERE id = {id}
              RETURNING uuid"
         )

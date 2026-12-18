@@ -28,7 +28,7 @@ export type Release = {
   mediums: Array<Medium>;
   genres: Array<string>;
   date: string | null;
-  cover_version: number;
+  cover_version: number | null;
   credits: Array<Credit>;
 };
 
@@ -110,6 +110,6 @@ export type SimplePaginator<T> = {
 };
 
 export const releaseCoverUrl = ({ id, cover_version }: Release) =>
-  `/releases/${id}/cover?v=${cover_version}`;
+  cover_version === null ? null : `/releases/${id}/cover?v=${cover_version}`;
 
 export const recordingStreamUrl = ({ id }: Recording) => `/recordings/${id}/stream`;

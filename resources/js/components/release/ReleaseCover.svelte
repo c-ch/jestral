@@ -1,3 +1,9 @@
+<script module lang="ts">
+  import { SvelteSet } from "svelte/reactivity";
+
+  const failedCoverUrls = new SvelteSet<string>();
+</script>
+
 <script lang="ts">
   import { Disc3 } from "@lucide/svelte";
   import { releaseCoverUrl, type Release } from "@/lib/library";
@@ -6,10 +12,19 @@
   let {
     release,
     loading,
+    fetchpriority,
     class: className,
-  }: { release: Release; loading?: "eager" | "lazy"; class?: string } = $props();
+  }: {
+    release: Release;
+    loading?: "eager" | "lazy";
+    fetchpriority?: "high" | "low" | "auto";
+    class?: string;
+  } = $props();
 
-  let coverFailed = $state(false);
+  const src = $derived.by(() => {
+    const url = releaseCoverUrl(release);
+    return url && !failedCoverUrls.has(url) ? url : null;
+  });
 </script>
 
 <div
@@ -18,17 +33,19 @@
     className,
   )}
 >
-  {#if coverFailed}
+  {#if src}
+    <img
+      {src}
+      alt=""
+      {loading}
+      {fetchpriority}
+      decoding="async"
+      class="size-full object-cover"
+      onerror={() => failedCoverUrls.add(src)}
+    />
+  {:else}
     <div class="flex size-full items-center justify-center">
       <Disc3 class="size-1/3 text-neutral-200" strokeWidth={1} />
     </div>
-  {:else}
-    <img
-      src={releaseCoverUrl(release)}
-      alt=""
-      {loading}
-      class="size-full object-cover"
-      onerror={() => (coverFailed = true)}
-    />
   {/if}
 </div>

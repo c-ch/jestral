@@ -185,7 +185,7 @@
             {#snippet children(releases)}
               <div class="grid grid-cols-2 gap-4 @sm:grid-cols-4 @xl:grid-cols-8">
                 {#each releases as release (release.id)}
-                  <ReleaseCard {release} />
+                  <ReleaseCard {release} loading="eager" />
                 {/each}
               </div>
             {/snippet}

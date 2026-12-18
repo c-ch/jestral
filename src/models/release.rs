@@ -30,9 +30,11 @@ pub struct Release {
     pub musicbrainz_id: Option<String>,
     pub musicbrainz_release_group_id: Option<String>,
     pub added_at: Timestamp,
-    /// Microsecond timestamp of the last save.
+    /// Microsecond timestamp of the last save, or `None` once found to have no cover.
     #[default]
-    pub cover_version: i64,
+    pub cover_version: Option<i64>,
+    #[serde(skip)]
+    pub cover_hash: Option<String>,
 
     #[has_many]
     pub recordings: HasMany<Recording>,

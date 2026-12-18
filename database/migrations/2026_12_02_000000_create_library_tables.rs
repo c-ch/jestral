@@ -28,7 +28,8 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.text("musicbrainz_id").nullable();
             table.text("musicbrainz_release_group_id").nullable();
             table.timestamp("added_at").index();
-            table.big_integer("cover_version").default(0);
+            table.big_integer("cover_version").nullable().default(0);
+            table.text("cover_hash").nullable();
             table.check("releases_title_check", col("title").ne(""));
             table.check(
                 "releases_type_check",

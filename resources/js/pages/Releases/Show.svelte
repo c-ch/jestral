@@ -34,7 +34,7 @@
 
 <div class="flex flex-col gap-6 p-4">
   <header class="flex items-start gap-6">
-    <ReleaseCover {release} class="w-64 shrink-0" />
+    <ReleaseCover {release} fetchpriority="high" class="w-64 shrink-0" />
     <div class="flex min-w-0 flex-col pt-2">
       <h1 class="truncate text-2xl font-bold text-neutral-900">
         {releaseTitle(release)}

@@ -4,8 +4,15 @@
   import CreditLinks from "@/components/release/CreditLinks.svelte";
   import ReleaseCover from "@/components/release/ReleaseCover.svelte";
 
-  let { release, subtitle = "artist" }: { release: Release; subtitle?: "artist" | "year" } =
-    $props();
+  let {
+    release,
+    subtitle = "artist",
+    loading = "lazy",
+  }: {
+    release: Release;
+    subtitle?: "artist" | "year";
+    loading?: "eager" | "lazy";
+  } = $props();
 
   const releaseHref = $derived(`/releases/${release.id}`);
   const albumArtist = $derived(creditOf(release.credits, "albumartist"));
@@ -14,7 +21,7 @@
 
 <article class="flex min-w-0 flex-col gap-1">
   <a href={releaseHref} use:inertia={{ prefetch: true }} tabindex="-1" aria-hidden="true">
-    <ReleaseCover {release} loading="lazy" class="w-full" />
+    <ReleaseCover {release} {loading} class="w-full" />
   </a>
   <div class="flex flex-col items-start text-xs">
     <a

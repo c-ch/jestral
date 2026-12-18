@@ -174,7 +174,7 @@ export function createBrowserHost(): PlayerHost {
         title: display.title,
         artist: display.artist,
         album: display.release,
-        artwork: [{ src: display.coverUrl }],
+        artwork: display.coverUrl ? [{ src: display.coverUrl }] : [],
       });
     },
 

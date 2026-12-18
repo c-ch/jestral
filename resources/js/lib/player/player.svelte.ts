@@ -25,7 +25,7 @@ export type MediaDisplay = {
   readonly title: string;
   readonly artist: string;
   readonly release: string;
-  readonly coverUrl: string;
+  readonly coverUrl: string | null;
   readonly duration: number | null;
 };
 
@@ -104,7 +104,7 @@ const queueEntrySchema = z.looseObject({
     .looseObject({
       id: z.string(),
       title: z.string().nullable(),
-      cover_version: z.number(),
+      cover_version: z.number().nullable(),
     })
     .pipe(z.custom<Release>()),
 });

@@ -45,7 +45,7 @@
     aria-label="{pausable ? 'Pause' : 'Play'} {recordingTitle(recording)}"
     onclick={onplay}
   >
-    <ReleaseCover {release} loading="lazy" class="size-10" />
+    <ReleaseCover {release} loading="eager" class="size-10" />
     <span
       class={cn(
         "absolute inset-0 flex items-center justify-center rounded-md bg-neutral-900/50 text-white",

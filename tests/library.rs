@@ -368,6 +368,7 @@ async fn a_missing_file_does_not_stream(app: Application) -> laravel::Result<()>
 
 #[laravel::test]
 async fn a_release_without_pictures_has_no_cover(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("covers")?;
     scan().await?;
     let user = User::factory().create().await?;
     let release_id = recording_of("tone1.flac").await?.release_id;
@@ -377,6 +378,14 @@ async fn a_release_without_pictures_has_no_cover(app: Application) -> laravel::R
         .acting_as(&user)
         .await
         .assert_not_found();
+
+    app.get(format!("/releases/{}", release.uuid))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("release.cover_version", Value::Null)
+        .missing("release.cover_hash");
 
     Ok(())
 }
@@ -406,13 +415,25 @@ async fn a_release_with_a_picture_serves_its_cached_cover(app: Application) -> l
     let release = Release::query().first().await?.expect("the release was scanned");
     let user = User::factory().create().await?;
 
-    app.get(format!("/releases/{}/cover?v={}", release.uuid, release.cover_version))
+    app.get(format!(
+        "/releases/{}/cover?v={}",
+        release.uuid,
+        release.cover_version.expect("scanned release has a cover version")
+    ))
+    .acting_as(&user)
+    .await
+    .assert_ok()
+    .assert_header("content-type", "image/jpeg")
+    .assert_header_contains("cache-control", "private")
+    .assert_header_contains("cache-control", "immutable");
+
+    app.get(format!("/releases/{}", release.uuid))
         .acting_as(&user)
         .await
         .assert_ok()
-        .assert_header("content-type", "image/jpeg")
-        .assert_header_contains("cache-control", "private")
-        .assert_header_contains("cache-control", "immutable");
+        .assert_inertia()
+        .equals("release.cover_version", release.cover_version)
+        .missing("release.cover_hash");
 
     Ok(())
 }
