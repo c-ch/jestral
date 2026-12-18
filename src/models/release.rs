@@ -1,5 +1,5 @@
-use laravel::db::Json;
-use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::db::{self, Builder, Expr, Json, col};
+use laravel::model::{Faker, HasMany, IntoCreate, IntoEager, create, factory, model};
 use laravel::prelude::*;
 use laravel::search::Searchable;
 use laravel::str::Uuid;
@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use strum::EnumString;
 
-use crate::models::{Credit, Recording};
+use crate::models::{Credit, Listen, Recording, User};
 
 #[model(route_key = "uuid", searchable)]
 pub struct Release {
@@ -69,12 +69,93 @@ pub enum ReleaseType {
     Other,
 }
 
+#[derive(Clone, Copy, Default, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseSort {
+    Date,
+    #[default]
+    AddedAt,
+    PlayCount,
+    PlayTime,
+    LastPlayed,
+}
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum SortOrder {
+    Asc,
+    #[default]
+    Desc,
+}
+
 impl Release {
+    pub fn ordered_credits() -> impl IntoEager<Release> {
+        Release::credits.with(Credit::artists_in_order())
+    }
+
+    pub fn ordered(user: &User, sort: ReleaseSort, order: SortOrder) -> Builder<Release> {
+        // Ties keep the order they were created in, so pages split them without repeating one.
+        let tie = match order {
+            SortOrder::Asc => Release::id.desc(),
+            SortOrder::Desc => Release::id.asc(),
+        };
+        let query = Release::query().with(Self::ordered_credits());
+        let query = match sort {
+            ReleaseSort::Date => {
+                let date = db::raw!("coalesce(releases.original_date, releases.date)");
+                query
+                    .order_by(db::raw!("coalesce(releases.original_date, releases.date) is null"))
+                    .order_by(match order {
+                        SortOrder::Asc => date.asc(),
+                        SortOrder::Desc => date.desc(),
+                    })
+            }
+            ReleaseSort::AddedAt => query.order_by(match order {
+                SortOrder::Asc => Release::added_at.asc(),
+                SortOrder::Desc => Release::added_at.desc(),
+            }),
+            ReleaseSort::PlayCount => {
+                let metric = db::raw!("coalesce(stats.metric, 0)");
+                join_listen_stats(query, user, col("*").count()).order_by(match order {
+                    SortOrder::Asc => metric.asc(),
+                    SortOrder::Desc => metric.desc(),
+                })
+            }
+            ReleaseSort::PlayTime => {
+                let metric = db::raw!("coalesce(stats.metric, 0)");
+                join_listen_stats(query, user, col("listens.played_seconds").sum()).order_by(
+                    match order {
+                        SortOrder::Asc => metric.asc(),
+                        SortOrder::Desc => metric.desc(),
+                    },
+                )
+            }
+            ReleaseSort::LastPlayed => {
+                let metric = col("stats.metric");
+                join_listen_stats(query, user, col("listens.started_at").max())
+                    .order_by(db::raw!("stats.metric is null"))
+                    .order_by(match order {
+                        SortOrder::Asc => metric.asc(),
+                        SortOrder::Desc => metric.desc(),
+                    })
+            }
+        };
+        query.order_by(tie)
+    }
+
+    pub async fn load_credits(&mut self) -> laravel::Result<()> {
+        self.load(Self::ordered_credits()).await
+    }
+
+    pub fn effective_date(&self) -> Option<&str> {
+        self.original_date.as_deref().or(self.date.as_deref())
+    }
+
     /// Its recordings with their credits, in the order of the tracklist.
     pub async fn tracklist(&self) -> laravel::Result<Vec<Recording>> {
         let mut recordings = Recording::query()
             .filter(Recording::release_id.eq(self.id))
-            .with(Recording::credits.with(Credit::artists_in_order()))
+            .with(Recording::ordered_credits())
             .get()
             .await?;
         recordings.sort_by(|a, b| a.order().cmp(&b.order()));
@@ -91,6 +172,15 @@ impl Release {
         recordings.sort_by(|a, b| a.order().cmp(&b.order()));
         Ok(recordings.into_iter().map(|recording| recording.path).collect())
     }
+}
+
+fn join_listen_stats(query: Builder<Release>, user: &User, metric: Expr) -> Builder<Release> {
+    let stats = db::table("listens")
+        .join("recordings", Recording::id.eq(Listen::recording_id))
+        .filter(Listen::user_id.eq(user.id))
+        .group_by([Recording::release_id])
+        .select((Recording::release_id, metric.alias("metric")));
+    query.left_join(db::sub(stats, "stats"), col("stats.release_id").eq(Release::id))
 }
 
 impl Recording {

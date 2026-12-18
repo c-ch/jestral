@@ -1,4 +1,5 @@
-use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, IntoEager, create, factory, model};
+use laravel::prelude::*;
 use laravel::search::Searchable;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -36,6 +37,12 @@ pub struct Recording {
 }
 
 impl Searchable for Recording {}
+
+impl Recording {
+    pub fn ordered_credits() -> impl IntoEager<Recording> {
+        Recording::credits.with(Credit::artists_in_order())
+    }
+}
 
 #[factory(Recording)]
 pub struct RecordingFactory;

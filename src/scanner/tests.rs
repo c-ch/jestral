@@ -7,7 +7,6 @@ use std::time::{Duration, SystemTime};
 
 use laravel::Application;
 use laravel::db::{self, AssertSqlSafe, Condition, Json};
-use laravel::model::Relation;
 use laravel::str::Uuid;
 use laravel::time::{SignedDuration, Timestamp};
 use lofty::tag::{ItemKey, ItemValue, TagItem};
@@ -3816,11 +3815,8 @@ impl Library {
 
         let mut releases = Vec::new();
         for id in ids {
-            let release = Release::query()
-                .with(Release::credits.with(Credit::artists_in_order()))
-                .find_or_fail(id)
-                .await
-                .unwrap();
+            let release =
+                Release::query().with(Release::ordered_credits()).find_or_fail(id).await.unwrap();
             let album_artist =
                 release.credits.iter().find(|credit| credit.role == Role::AlbumArtist);
             let built = json!({
@@ -3845,11 +3841,8 @@ impl Library {
     /// The recordings as the scanner built them, with only the given fields,
     /// in the order of their paths. A credit's field is named after its role.
     async fn recording_fields(&self, fields: &[&str]) -> Vec<Value> {
-        let mut recordings = Recording::query()
-            .with(Recording::credits.with(Credit::artists_in_order()))
-            .get()
-            .await
-            .unwrap();
+        let mut recordings =
+            Recording::query().with(Recording::ordered_credits()).get().await.unwrap();
         recordings.sort_by(|a, b| a.path.cmp(&b.path));
 
         recordings

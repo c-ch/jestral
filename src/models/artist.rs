@@ -2,7 +2,6 @@ use std::cmp::Reverse;
 
 use laravel::db::{self, col};
 use laravel::model::{BelongsToMany, model};
-use laravel::prelude::*;
 use laravel::search::Searchable;
 use laravel::str::Uuid;
 use serde::Serialize;
@@ -59,12 +58,12 @@ impl Artist {
             .filter(
                 Release::id.is_in(db::union([album_artist_releases, recording_artist_releases])),
             )
-            .with(Release::credits.with(Credit::artists_in_order()))
+            .with(Release::ordered_credits())
             .order_by(Release::id.asc())
             .get()
             .await?;
         releases.sort_by(|a, b| {
-            (Reverse(sort_date(a)), &a.title).cmp(&(Reverse(sort_date(b)), &b.title))
+            (Reverse(a.effective_date()), &a.title).cmp(&(Reverse(b.effective_date()), &b.title))
         });
 
         let mut discography = Discography {
@@ -90,8 +89,4 @@ impl Artist {
         }
         Ok(discography)
     }
-}
-
-fn sort_date(release: &Release) -> Option<&str> {
-    release.original_date.as_deref().or(release.date.as_deref())
 }

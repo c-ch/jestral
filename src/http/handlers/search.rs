@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::task;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Artist, Credit, Recording, Release};
+use crate::models::{Artist, Recording, Release};
 
 #[derive(Clone, Copy, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -52,10 +52,7 @@ async fn search_recordings(q: &str) -> laravel::Result<SimplePaginator<Recording
     const PER_PAGE: u64 = 10;
 
     Recording::search(q)
-        .with((
-            Recording::credits.with(Credit::artists_in_order()),
-            Recording::release.with(Release::credits.with(Credit::artists_in_order())),
-        ))
+        .with((Recording::ordered_credits(), Recording::release.with(Release::ordered_credits())))
         .order_by(Recording::title.asc())
         .simple_paginate(PER_PAGE)
         .page_name("recordings")
@@ -66,7 +63,7 @@ async fn search_releases(q: &str) -> laravel::Result<SimplePaginator<Release>> {
     const PER_PAGE: u64 = 8;
 
     Release::search(q)
-        .with(Release::credits.with(Credit::artists_in_order()))
+        .with(Release::ordered_credits())
         .order_by(Release::title.asc())
         .simple_paginate(PER_PAGE)
         .page_name("releases")

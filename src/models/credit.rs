@@ -21,7 +21,7 @@ pub struct Credit {
 }
 
 impl Credit {
-    pub fn artists_in_order() -> impl IntoEager<Credit> {
+    pub(super) fn artists_in_order() -> impl IntoEager<Credit> {
         Credit::artists.query(|artists| artists.order_by(CreditArtist::position.asc()))
     }
 }
