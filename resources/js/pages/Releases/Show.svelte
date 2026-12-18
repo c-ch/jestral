@@ -13,13 +13,9 @@
 
   const meta = $derived([release.genres[0], release.date?.slice(0, 4)].filter(Boolean).join(" · "));
 
-  const play = (recording: Recording) =>
-    recording.id === player.current?.recording.id
-      ? player.togglePlay()
-      : player.playRecordings(
-          recordings.map((recording) => ({ recording, release })),
-          recordings.indexOf(recording),
-        );
+  const queued = $derived(recordings.map((recording) => ({ recording, release })));
+
+  const play = (recording: Recording) => player.togglePlay(queued, recordings.indexOf(recording));
 
   const onMedium = $derived(
     Map.groupBy(recordings, (recording: Recording) => recording.medium_position),
@@ -59,7 +55,7 @@
         <ReleaseTracklist
           recordings={onMedium.get(medium.position) ?? []}
           currentId={player.current?.recording.id}
-          playing={!player.paused}
+          playing={player.playing}
           onplay={play}
         />
       </section>

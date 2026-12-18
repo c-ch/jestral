@@ -4,8 +4,8 @@ import {
   creditName,
   creditOf,
   recordingStreamUrl,
-  releaseCoverUrl,
   recordingTitle,
+  releaseCoverUrl,
   releaseTitle,
   type Recording,
   type Release,
@@ -13,62 +13,63 @@ import {
 
 export type QueuedRecording = { recording: Recording; release: Release };
 
-export type QueueEntry = QueuedRecording & { key: number; position: number };
+type QueueEntry = QueuedRecording & { key: number; position: number };
 
-export type Listen = {
+type Listen = {
   readonly recordingId: string;
   readonly startedAt: Date;
   readonly playedSeconds: number;
 };
 
-export type MediaDisplay = {
+type MediaDisplay = {
   readonly title: string;
   readonly artist: string;
   readonly release: string;
   readonly coverUrl: string | null;
-  readonly duration: number | null;
 };
 
 export type StorageSlot = "queue" | "position";
 
-export type PlayerHostCallbacks = {
-  audio: {
-    playing(): void;
-    paused(): void;
-    time(seconds: number): void;
-    loaded(duration?: number): void;
-    duration(seconds: number): void;
-    ended(): void;
-    error(): void;
-    autoplayBlocked(): void;
-  };
-  page: {
-    hidden(): void;
-    unload(): void;
-  };
-  remote: {
-    play(): void;
-    pause(): void;
-    next(): void;
-    previous(): void;
-    seek(seconds: number): void;
-  };
+type PlayerControls = {
+  play(): void;
+  pause(): void;
+  next(): void;
+  previous(): void;
+  seek(seconds: number): void;
 };
 
-export type PlayerHost = {
-  connect(callbacks: PlayerHostCallbacks): () => void;
-  play(stream?: { readonly url: string; readonly at: number }): void;
-  pause(): void;
-  seek(seconds: number): void;
-  unload(): void;
-  setMediaDisplay(display: MediaDisplay | null): void;
-  readStorage(slot: StorageSlot): string | null;
-  writeStorage(slot: StorageSlot, value: string): void;
-  clearStorage(): void;
-  sendListen(listen: Listen): void;
+type HostEvent =
+  | { readonly type: "playing" }
+  | { readonly type: "paused" }
+  | { readonly type: "time"; readonly seconds: number }
+  | { readonly type: "loaded"; readonly duration?: number }
+  | { readonly type: "duration"; readonly seconds: number }
+  | { readonly type: "ended" }
+  | { readonly type: "error" }
+  | { readonly type: "hidden" }
+  | { readonly type: "unload" };
+
+type HostCommand =
+  | { readonly type: "play"; readonly stream?: { readonly url: string; readonly at: number } }
+  | { readonly type: "pause" }
+  | { readonly type: "seek"; readonly seconds: number }
+  | { readonly type: "unload" }
+  | { readonly type: "mediaDisplay"; readonly display: MediaDisplay }
+  | { readonly type: "mediaPosition"; readonly duration: number; readonly position: number }
+  | { readonly type: "store"; readonly slot: StorageSlot; readonly value: string }
+  | { readonly type: "listen"; readonly listen: Listen };
+
+type HostConnection = {
+  readonly stored?: Partial<Record<StorageSlot, string | null>>;
+  dispatch?(command: HostCommand): void;
   now?(): Date;
   random?(): number;
 };
+
+export type PlayerHost = (
+  emit: (event: HostEvent) => void,
+  controls: PlayerControls,
+) => HostConnection;
 
 type Queue = {
   entries: Array<QueueEntry>;
@@ -128,6 +129,19 @@ const queueSchema: z.ZodType<Queue> = z
   });
 
 const positionSchema = z.number().nonnegative();
+
+function finiteDuration(seconds: number): number {
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+}
+
+function readStored<T>(raw: string | null | undefined, schema: z.ZodType<T>): T | undefined {
+  if (raw == null) return undefined;
+  try {
+    return schema.safeParse(JSON.parse(raw)).data;
+  } catch {
+    return undefined;
+  }
+}
 
 function shuffled<T>(items: Array<T>, random: () => number): Array<T> {
   const result = [...items];
@@ -233,13 +247,11 @@ function toggleQueueRepeat(queue: Queue): Queue {
 }
 
 export class Player {
-  #host: PlayerHost;
-  #teardown: () => void;
-  #disposed = false;
+  #connection: HostConnection;
   #loaded = false;
 
   #queue = $state.raw<Queue>(emptyQueue);
-  #paused = $state(true);
+  #playing = $state(false);
   #currentTime = $state(0);
   #mediaDuration = $state(0);
 
@@ -267,8 +279,8 @@ export class Player {
     return this.#queue.repeat;
   }
 
-  get paused() {
-    return this.#paused;
+  get playing() {
+    return this.#playing;
   }
 
   get currentTime() {
@@ -276,210 +288,175 @@ export class Player {
   }
 
   constructor(host: PlayerHost) {
-    this.#host = host;
-    this.#teardown = host.connect(this.#callbacks());
+    this.#connection = host((event) => this.#onEvent(event), this);
 
-    const queue = this.#readStorage("queue", queueSchema);
+    const queue = readStored(this.#connection.stored?.queue, queueSchema);
     if (queue) {
-      const position = this.#readStorage("position", positionSchema) ?? 0;
+      const position = readStored(this.#connection.stored?.position, positionSchema) ?? 0;
       this.#load(queue, false, position);
     }
   }
 
-  playRecordings(recordings: Array<QueuedRecording>, start: number) {
-    if (this.#disposed || start < 0 || start >= recordings.length) return;
-    this.#skipDirection = 1;
-    this.#resetSkip();
-    this.#load(beginQueue(this.#queue, recordings, start, this.#random), true);
-  }
-
   playNext(recordings: Array<QueuedRecording>) {
-    if (this.#disposed || recordings.length === 0) return;
-    if (!this.current) return this.playRecordings(recordings, 0);
+    if (recordings.length === 0) return;
+    if (!this.current) return this.#startQueue(recordings, 0);
     this.#queue = insertNext(this.#queue, recordings);
     this.#saveQueue();
   }
 
   playLast(recordings: Array<QueuedRecording>) {
-    if (this.#disposed || recordings.length === 0) return;
-    if (!this.current) return this.playRecordings(recordings, 0);
+    if (recordings.length === 0) return;
+    if (!this.current) return this.#startQueue(recordings, 0);
     this.#queue = insertLast(this.#queue, recordings);
     this.#saveQueue();
   }
 
   remove(key: number) {
-    if (this.#disposed) return;
     this.#queue = removeFromQueue(this.#queue, key);
     this.#saveQueue();
   }
 
   play() {
-    if (this.#disposed || !this.current) return;
+    if (!this.current) return;
     if (!this.#loaded) {
       this.#resetSkip();
       return this.#load(this.#queue, true, this.#currentTime);
     }
-    this.#paused = false;
-    this.#host.play();
+    this.#playing = true;
+    this.#connection.dispatch?.({ type: "play" });
   }
 
   pause() {
-    if (this.#disposed) return;
-    this.#paused = true;
-    if (this.#loaded) this.#host.pause();
+    this.#playing = false;
+    if (this.#loaded) this.#connection.dispatch?.({ type: "pause" });
   }
 
-  togglePlay() {
-    if (this.#paused) this.play();
-    else this.pause();
+  togglePlay(): void;
+  togglePlay(recordings: Array<QueuedRecording>, start?: number): void;
+  togglePlay(recordings?: Array<QueuedRecording>, start = 0) {
+    if (recordings !== undefined) {
+      if (start < 0 || start >= recordings.length) return;
+      if (recordings[start].recording.id === this.current?.recording.id) {
+        if (this.#playing) this.pause();
+        else this.play();
+        return;
+      }
+      this.#startQueue(recordings, start);
+      return;
+    }
+    if (this.#playing) this.pause();
+    else this.play();
   }
 
   next() {
-    if (this.#disposed || !this.current) return;
+    if (!this.current) return;
     this.#skipDirection = 1;
     this.#resetSkip();
-    this.#advance(1, !this.#paused);
+    this.#advance(1, this.#playing);
   }
 
   previous() {
-    if (this.#disposed || !this.current) return;
+    if (!this.current) return;
     if (this.#currentTime > RESTART_THRESHOLD_SECONDS || this.#queue.index === 0) {
       this.#finishListen();
       return this.seek(0);
     }
     this.#skipDirection = -1;
     this.#resetSkip();
-    this.#advance(-1, !this.#paused);
+    this.#advance(-1, this.#playing);
   }
 
   seek(seconds: number) {
-    if (this.#disposed || !this.current) return;
+    if (!this.current || !Number.isFinite(seconds)) return;
+    const position = Math.max(0, seconds);
     this.#listenPosition = undefined;
-    this.#currentTime = seconds;
+    this.#currentTime = position;
     this.#savePosition();
-    if (this.#loaded) this.#host.seek(seconds);
-  }
-
-  stop() {
-    if (this.#disposed) return;
-    this.#finishListen();
     if (this.#loaded) {
-      this.#loaded = false;
-      this.#host.unload();
+      this.#connection.dispatch?.({ type: "seek", seconds: position });
+      this.#syncMediaPosition();
     }
-    this.#queue = emptyQueue;
-    this.#skipDirection = 1;
-    this.#resetSkip();
-    this.#paused = true;
-    this.#currentTime = 0;
-    this.#mediaDuration = 0;
-    this.#host.setMediaDisplay(null);
-    this.#clearStorage();
   }
 
   toggleShuffle() {
-    if (this.#disposed) return;
     this.#queue = toggleQueueShuffle(this.#queue, this.#random);
     this.#saveQueue();
   }
 
   toggleRepeat() {
-    if (this.#disposed) return;
     this.#queue = toggleQueueRepeat(this.#queue);
     this.#saveQueue();
   }
 
-  dispose() {
-    if (this.#disposed) return;
-    this.#disposed = true;
-    this.#teardown();
-    if (this.#loaded) {
-      this.#loaded = false;
-      this.#host.unload();
-    }
-    this.#host.setMediaDisplay(null);
+  #startQueue(recordings: Array<QueuedRecording>, start: number) {
+    this.#skipDirection = 1;
+    this.#resetSkip();
+    this.#load(beginQueue(this.#queue, recordings, start, this.#random), true);
   }
 
-  #callbacks(): PlayerHostCallbacks {
-    return {
-      audio: {
-        playing: () => {
-          if (this.#disposed) return;
-          this.#paused = false;
-        },
-        paused: () => {
-          if (this.#disposed) return;
-          this.#paused = true;
-          this.#savePosition();
-        },
-        time: (seconds) => {
-          if (this.#disposed) return;
-          this.#currentTime = seconds;
-          const recording = this.current?.recording;
-          if (recording && !this.#paused) this.#recordProgress(recording.id, seconds);
-        },
-        loaded: (duration) => {
-          if (this.#disposed) return;
-          this.#resetSkip();
-          if (duration !== undefined) {
-            this.#mediaDuration = Number.isFinite(duration) ? duration : 0;
-          }
-        },
-        duration: (seconds) => {
-          if (this.#disposed) return;
-          this.#mediaDuration = Number.isFinite(seconds) ? seconds : 0;
-        },
-        ended: () => {
-          if (this.#disposed) return;
-          this.#skipDirection = 1;
-          this.#resetSkip();
-          this.#advance(1, true);
-        },
-        error: () => {
-          if (this.#disposed) return;
-          if (this.#paused || !this.current || this.#failedCount >= this.#queue.entries.length) {
-            this.#loaded = false;
-            return;
-          }
-          if (this.#failedCount === 0) this.#failedFrom = this.#queue.index;
-          this.#failedCount++;
-          const next =
-            this.#failedCount < this.#queue.entries.length
-              ? stepQueue(this.#queue, this.#skipDirection)
-              : undefined;
-          if (!next) {
-            this.#failedCount = this.#queue.entries.length;
-            this.#load({ ...this.#queue, index: this.#failedFrom ?? this.#queue.index }, false);
-            return;
-          }
-          this.#load(
-            next.queue,
-            next.wrapped ? !this.#paused && this.#queue.repeat : !this.#paused,
-          );
-        },
-        autoplayBlocked: () => {
-          if (this.#disposed) return;
-          this.#paused = true;
-        },
-      },
-      page: {
-        hidden: () => {
-          if (this.#disposed) return;
-          this.#savePosition();
-        },
-        unload: () => {
-          if (this.#disposed) return;
-          this.#finishListen();
-        },
-      },
-      remote: {
-        play: () => this.play(),
-        pause: () => this.pause(),
-        next: () => this.next(),
-        previous: () => this.previous(),
-        seek: (seconds) => this.seek(seconds),
-      },
-    };
+  #onEvent(event: HostEvent) {
+    if (event.type === "hidden") {
+      this.#savePosition();
+      return;
+    }
+    if (event.type === "unload") {
+      this.#finishListen();
+      return;
+    }
+    if (!this.#loaded) return;
+
+    switch (event.type) {
+      case "playing":
+        this.#playing = true;
+        this.#syncMediaPosition();
+        break;
+      case "paused":
+        this.#playing = false;
+        this.#savePosition();
+        this.#syncMediaPosition();
+        break;
+      case "time": {
+        if (!this.#playing || !Number.isFinite(event.seconds) || event.seconds < 0) return;
+        this.#currentTime = event.seconds;
+        if (this.current) this.#recordProgress(this.current.recording.id, event.seconds);
+        break;
+      }
+      case "loaded":
+        this.#resetSkip();
+        if (event.duration !== undefined) {
+          this.#mediaDuration = finiteDuration(event.duration);
+        }
+        this.#syncMediaPosition();
+        break;
+      case "duration":
+        this.#mediaDuration = finiteDuration(event.seconds);
+        this.#syncMediaPosition();
+        break;
+      case "ended":
+        this.#skipDirection = 1;
+        this.#resetSkip();
+        this.#advance(1, true);
+        break;
+      case "error": {
+        if (!this.#playing || !this.current || this.#failedCount >= this.#queue.entries.length) {
+          this.#loaded = false;
+          return;
+        }
+        if (this.#failedCount === 0) this.#failedFrom = this.#queue.index;
+        this.#failedCount++;
+        const next =
+          this.#failedCount < this.#queue.entries.length
+            ? stepQueue(this.#queue, this.#skipDirection)
+            : undefined;
+        if (!next) {
+          this.#failedCount = this.#queue.entries.length;
+          this.#load({ ...this.#queue, index: this.#failedFrom ?? this.#queue.index }, false);
+          return;
+        }
+        this.#load(next.queue, next.wrapped ? this.#playing && this.#queue.repeat : this.#playing);
+        break;
+      }
+    }
   }
 
   #advance(delta: 1 | -1, play: boolean) {
@@ -500,25 +477,41 @@ export class Player {
 
     this.#currentTime = at;
     this.#mediaDuration = 0;
-    this.#paused = !play;
+    this.#playing = play;
 
-    this.#host.setMediaDisplay({
-      title: recordingTitle(recording),
-      artist: creditName(creditOf(recording.credits, "artist")),
-      release: releaseTitle(release),
-      coverUrl: releaseCoverUrl(release),
-      duration: recording.duration_ms == null ? null : recording.duration_ms / 1000,
+    this.#connection.dispatch?.({
+      type: "mediaDisplay",
+      display: {
+        title: recordingTitle(recording),
+        artist: creditName(creditOf(recording.credits, "artist")),
+        release: releaseTitle(release),
+        coverUrl: releaseCoverUrl(release),
+      },
     });
     this.#saveQueue();
     this.#savePosition();
 
     if (play) {
       this.#loaded = true;
-      this.#host.play({ url: recordingStreamUrl(recording), at });
+      this.#connection.dispatch?.({
+        type: "play",
+        stream: { url: recordingStreamUrl(recording), at },
+      });
     } else if (this.#loaded) {
       this.#loaded = false;
-      this.#host.unload();
+      this.#connection.dispatch?.({ type: "unload" });
     }
+    this.#syncMediaPosition();
+  }
+
+  #syncMediaPosition() {
+    const duration = this.duration;
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    this.#connection.dispatch?.({
+      type: "mediaPosition",
+      duration,
+      position: Math.min(Math.max(this.#currentTime, 0), duration),
+    });
   }
 
   #recordProgress(recordingId: string, position: number) {
@@ -538,40 +531,27 @@ export class Player {
     const listen = this.#listen;
     this.#listen = undefined;
     this.#listenPosition = undefined;
-    if (listen) this.#host.sendListen(listen);
+    if (listen) {
+      this.#connection.dispatch?.({
+        type: "listen",
+        listen: { ...listen, playedSeconds: Math.floor(listen.playedSeconds) },
+      });
+    }
   }
 
   #now(): Date {
-    return this.#host.now ? this.#host.now() : new Date();
+    return this.#connection.now ? this.#connection.now() : new Date();
   }
 
   #random = (): number => {
-    return this.#host.random ? this.#host.random() : Math.random();
+    return this.#connection.random ? this.#connection.random() : Math.random();
   };
-
-  #readStorage<T>(slot: StorageSlot, schema: z.ZodType<T>): T | undefined {
-    try {
-      const raw = this.#host.readStorage(slot);
-      if (raw === null) return undefined;
-      return schema.safeParse(JSON.parse(raw)).data;
-    } catch {
-      return undefined;
-    }
-  }
 
   #writeStorage(slot: StorageSlot, value: unknown) {
     try {
-      this.#host.writeStorage(slot, JSON.stringify(value));
+      this.#connection.dispatch?.({ type: "store", slot, value: JSON.stringify(value) });
     } catch {
       // Storage can be full or blocked; playback works without it.
-    }
-  }
-
-  #clearStorage() {
-    try {
-      this.#host.clearStorage();
-    } catch {
-      // Storage can be blocked; playback works without it.
     }
   }
 

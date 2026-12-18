@@ -40,8 +40,8 @@
   {@render control("Shuffle", shuffleIcon, "size-3", () => player.toggleShuffle(), player.shuffle)}
   {@render control("Previous", previousIcon, "size-5", () => player.previous())}
   {@render control(
-    player.paused ? "Play" : "Pause",
-    player.paused ? playIcon : pauseIcon,
+    player.playing ? "Pause" : "Play",
+    player.playing ? pauseIcon : playIcon,
     "size-5",
     () => player.togglePlay(),
   )}

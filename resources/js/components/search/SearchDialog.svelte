@@ -100,11 +100,7 @@
   }
 
   function play(recording: RecordingWithRelease, list: Array<RecordingWithRelease>) {
-    if (recording.id === player.current?.recording.id) {
-      player.togglePlay();
-      return;
-    }
-    player.playRecordings(
+    player.togglePlay(
       list.map((item) => ({ recording: item, release: item.release })),
       list.indexOf(recording),
     );
@@ -167,7 +163,7 @@
                 {recording}
                 release={recording.release}
                 current={recording.id === player.current?.recording.id}
-                playing={!player.paused}
+                playing={player.playing}
                 onplay={() => play(recording, recordings)}
               />
             {/each}
